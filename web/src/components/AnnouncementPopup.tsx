@@ -62,7 +62,7 @@ export const AnnouncementPopup: React.FC = () => {
     >
       <section role="dialog" aria-modal="true" aria-labelledby="announcement-title" className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl">
         <ModalCloseButton label="Close announcement" onClick={closePopup} className="absolute right-3 top-3 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur" />
-        {images.length > 0 && <img src={images[activeImageIndex]} alt={`Announcement image ${activeImageIndex + 1}`} className="h-40 w-full shrink-0 object-cover sm:h-56" />}
+        {images.length > 0 && <img src={images[activeImageIndex]} alt={`Announcement image ${activeImageIndex + 1}`} className="h-40 w-full shrink-0 bg-black/10 p-1 object-contain sm:h-56" />}
         {images.length > 1 && (
           <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] p-2">
             {images.map((image, imageIndex) => (
@@ -74,7 +74,7 @@ export const AnnouncementPopup: React.FC = () => {
                 aria-pressed={imageIndex === activeImageIndex}
                 className={`h-10 w-12 shrink-0 overflow-hidden rounded-md border transition ${imageIndex === activeImageIndex ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
               >
-                <img src={image} alt="" className="h-full w-full object-cover" />
+                <img src={image} alt="" className="h-full w-full bg-black/20 p-0.5 object-contain" />
               </button>
             ))}
           </div>

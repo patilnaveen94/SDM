@@ -362,7 +362,7 @@ export const GearPage: React.FC = () => {
                       )}
                     </div>
                     {image && !imagePreviewFailed.includes(index) && (
-                      <img src={normalizeDriveImageUrl(image)} alt={`Gear angle ${index + 1} preview`} onError={() => setImagePreviewFailed(current => current.includes(index) ? current : [...current, index])} className="h-28 w-full rounded-xl object-cover" />
+                      <img src={normalizeDriveImageUrl(image)} alt={`Gear angle ${index + 1} preview`} onError={() => setImagePreviewFailed(current => current.includes(index) ? current : [...current, index])} className="h-28 w-full rounded-xl bg-black/20 p-1 object-contain" />
                     )}
                     {imagePreviewFailed.includes(index) && <p role="alert" className="text-xs text-amber-300">This image could not be previewed. Check that the link is public and points to an image.</p>}
                   </div>
@@ -428,7 +428,7 @@ export const GearPage: React.FC = () => {
               >
                 <div className="relative h-28 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900">
                   <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_25%_15%,rgba(34,211,238,.18),transparent_48%),radial-gradient(ellipse_at_80%_90%,rgba(167,139,250,.16),transparent_52%)] text-4xl opacity-80 transition duration-500 group-hover:scale-105">{catInfo?.emoji || '🎥'}</div>
-                  {item.image && <img src={item.image} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
+                  {item.image && <img src={item.image} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full p-2 object-contain" />}
                   <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/90 to-transparent" />
                   <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-slate-950/65 px-2 py-1 text-[9px] font-semibold text-white backdrop-blur-md">{catInfo?.emoji} {catInfo?.label || item.category}</span>
                   {item.publiclyVisible === false && <span className="absolute right-2.5 top-2.5 rounded-full border border-amber-300/20 bg-amber-950/75 px-2 py-1 text-[9px] font-semibold text-amber-200 backdrop-blur-md">Internal</span>}
@@ -475,7 +475,7 @@ export const GearPage: React.FC = () => {
           >
             <div className="relative h-40 shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 sm:h-56">
               {selectedGearImage ? (
-                <img src={selectedGearImage} alt={`${selectedGear.name} angle ${selectedGearImageIndex + 1}`} className="absolute inset-0 h-full w-full object-cover" />
+                <img src={selectedGearImage} alt={`${selectedGear.name} angle ${selectedGearImageIndex + 1}`} className="absolute inset-0 h-full w-full bg-black/10 p-1 object-contain" />
               ) : (
                 <div className="absolute inset-0 grid place-items-center text-7xl">{CATEGORIES.find(category => category.value === selectedGear.category)?.emoji || '🎥'}</div>
               )}
@@ -497,7 +497,7 @@ export const GearPage: React.FC = () => {
                     aria-pressed={imageIndex === selectedGearImageIndex}
                     className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition ${imageIndex === selectedGearImageIndex ? 'border-cyan-300' : 'border-white/10 opacity-70 hover:opacity-100'}`}
                   >
-                    <img src={image} alt="" className="h-full w-full object-cover" />
+                    <img src={image} alt="" className="h-full w-full bg-black/20 p-0.5 object-contain" />
                   </button>
                 ))}
               </div>

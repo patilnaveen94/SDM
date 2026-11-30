@@ -92,7 +92,7 @@ export const Portfolio: React.FC = () => {
                   src={item.thumbnail}
                   alt={item.title}
                   loading="lazy"
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  className="h-full w-full bg-black/10 p-1 object-contain"
                 />
                 {/* Hover overlay */}
                 <div className="absolute inset-0 flex items-end bg-gradient-to-t from-obsidian/85 via-obsidian/10 to-transparent transition-colors duration-300 sm:bg-obsidian/0 sm:group-hover:bg-obsidian/50">

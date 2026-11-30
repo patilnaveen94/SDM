@@ -82,7 +82,7 @@ export const MediaPage: React.FC = () => {
               <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploadingTarget === 'hero'} onChange={e => { void handleImageUpload(e.target.files?.[0], 'hero'); e.currentTarget.value = ''; }} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
             </label>
           </div>
-          {config.heroFallbackImage && <img src={config.heroFallbackImage} alt="Preview" className="w-full h-32 object-cover rounded-xl mt-2" />}
+          {config.heroFallbackImage && <img src={config.heroFallbackImage} alt="Preview" className="mt-2 h-32 w-full rounded-xl bg-black/20 p-1 object-contain" />}
         </div>
 
         <h2 className="text-base font-bold text-white mb-4 mt-8">👤 Founder Section</h2>
@@ -94,7 +94,7 @@ export const MediaPage: React.FC = () => {
             <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploadingTarget === 'founder'} onChange={e => { void handleImageUpload(e.target.files?.[0], 'founder'); e.currentTarget.value = ''; }} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
           </label>
         </div>
-        {config.founderImage && <img src={config.founderImage} alt="Preview" className="w-24 h-24 object-cover rounded-xl mt-2" />}
+        {config.founderImage && <img src={config.founderImage} alt="Preview" className="mt-2 h-24 w-24 rounded-xl bg-black/20 p-1 object-contain" />}
 
         <button onClick={handleSaveGeneral} className="mt-6 px-6 py-3 rounded-xl bg-gold text-obsidian font-bold text-sm hover:bg-gold-light transition-colors">
           Save Changes
@@ -128,7 +128,7 @@ export const MediaPage: React.FC = () => {
             </label>
             <p className="text-[10px] leading-5 text-gray-500">Google Drive images must be shared with “Anyone with the link”. Direct image URLs or uploaded files are more reliable.</p>
             {uploadingTarget === 'portfolio' && <p className="text-xs text-gray-400">Uploading image…</p>}
-            {newItem.thumbnail && <img src={normalizeDriveImageUrl(newItem.thumbnail)} alt="Portfolio preview" className="max-h-48 w-full rounded-xl object-cover" />}
+            {newItem.thumbnail && <img src={normalizeDriveImageUrl(newItem.thumbnail)} alt="Portfolio preview" className="max-h-48 w-full rounded-xl bg-black/20 p-1 object-contain" />}
             <input placeholder="Full URL (hi-res image or video URL)" value={newItem.fullUrl} onChange={e => setNewItem({...newItem, fullUrl: e.target.value})} className={inputCls} />
             <input placeholder="Description" value={newItem.description} onChange={e => setNewItem({...newItem, description: e.target.value})} className={inputCls} />
             <div className="flex gap-2">
@@ -142,7 +142,7 @@ export const MediaPage: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {config.portfolioItems.map(item => (
             <div key={item.id} className="relative group rounded-xl overflow-hidden aspect-square bg-dark-surface">
-              <img src={item.thumbnail} alt={item.title} className="w-full h-full object-cover" />
+              <img src={item.thumbnail} alt={item.title} className="h-full w-full bg-black/20 p-1 object-contain" />
               <div className="absolute inset-0 bg-obsidian/0 group-hover:bg-obsidian/70 transition-all flex items-center justify-center opacity-0 group-hover:opacity-100">
                 <button onClick={() => handleDeletePortfolio(item.id)} className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-400 text-xs font-bold">Delete</button>
               </div>

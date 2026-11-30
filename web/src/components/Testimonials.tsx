@@ -94,7 +94,7 @@ export const Testimonials: React.FC = () => {
               <article key={testimonial.id} className="light-feature-card rounded-2xl border border-white/5 bg-white/[0.03] p-5">
                 <p className="text-sm leading-6 text-gray-300">“{testimonial.testimony}”</p>
                 <div className="mt-5 flex items-center gap-3 border-t border-white/5 pt-4">
-                  <img src={testimonial.photoUrl} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
+                  <img src={testimonial.photoUrl} alt="" className="h-11 w-11 rounded-lg bg-black/10 p-0.5 object-contain" loading="lazy" />
                   <div>
                     <p className="text-sm font-semibold text-white">{testimonial.customerName}</p>
                     <p className="text-[10px] uppercase tracking-wider text-green-400">Verified publication</p>
@@ -122,7 +122,7 @@ export const Testimonials: React.FC = () => {
                 Your photo (required · JPG, PNG or WebP · up to 5 MB)
                 <input required type="file" accept="image/jpeg,image/png,image/webp" onChange={event => setForm({ ...form, photo: event.target.files?.[0] || null })} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
               </label>
-              {photoPreview && <img src={photoPreview} alt="Selected photo preview" className="h-24 w-24 rounded-xl object-cover" />}
+              {photoPreview && <img src={photoPreview} alt="Selected photo preview" className="h-24 w-24 rounded-xl bg-black/10 p-1 object-contain" />}
               {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
               <button type="submit" disabled={submitting} className="min-h-11 w-full rounded-xl bg-gold px-5 py-3 font-semibold text-obsidian transition-colors hover:bg-gold-light disabled:cursor-wait disabled:opacity-60">
                 {submitting ? 'Submitting…' : 'Submit for approval'}

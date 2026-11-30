@@ -54,7 +54,7 @@ export const UpdatesFeed: React.FC = () => {
               >
                 {selectedImage && (
                   <div className="relative h-44 overflow-hidden">
-                    <img src={selectedImage} alt={`${post.title} angle ${imageIndex + 1}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                    <img src={selectedImage} alt={`${post.title} angle ${imageIndex + 1}`} className="h-full w-full bg-black/10 object-contain" />
                     {post.videoUrl && (
                       <div className="absolute inset-0 flex items-center justify-center bg-obsidian/30">
                         <div className="w-12 h-12 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center">
@@ -75,7 +75,7 @@ export const UpdatesFeed: React.FC = () => {
                         aria-pressed={imageIndex === (selectedUpdateImages[post.id] || 0)}
                         className={`h-10 w-12 shrink-0 overflow-hidden rounded-md border transition ${imageIndex === (selectedUpdateImages[post.id] || 0) ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
                       >
-                        <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />
+                        <img src={image} alt="" loading="lazy" className="h-full w-full bg-black/20 p-0.5 object-contain" />
                       </button>
                     ))}
                   </div>

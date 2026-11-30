@@ -80,7 +80,7 @@ export const TestimonialsPage: React.FC = () => {
         <div className="space-y-4">
           {visibleTestimonials.map(testimonial => (
             <article key={testimonial.id} className="flex flex-col gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-4 sm:flex-row sm:p-5">
-              <img src={testimonial.photoUrl} alt={`${testimonial.customerName}'s submitted photo`} className="h-24 w-24 rounded-xl object-cover" />
+              <img src={testimonial.photoUrl} alt={`${testimonial.customerName}'s submitted photo`} className="h-24 w-24 rounded-xl bg-black/10 p-1 object-contain" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold text-white">{testimonial.customerName}</h2>

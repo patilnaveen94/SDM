@@ -467,7 +467,7 @@ export const BookingEngine: React.FC = () => {
                     >
                       <div className="relative h-28 overflow-hidden min-[420px]:h-36 sm:h-44">
                         {(gear.images[selectedGearImages[gear.id] || 0] || gear.image) ? (
-                          <img src={gear.images[selectedGearImages[gear.id] || 0] || gear.image} alt={`${gear.name} angle ${(selectedGearImages[gear.id] || 0) + 1}`} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                          <img src={gear.images[selectedGearImages[gear.id] || 0] || gear.image} alt={`${gear.name} angle ${(selectedGearImages[gear.id] || 0) + 1}`} loading="lazy" className="h-full w-full bg-black/10 p-2 object-contain" />
                         ) : (
                           <div className="w-full h-full bg-white/5 flex items-center justify-center text-4xl">🎥</div>
                         )}
@@ -486,7 +486,7 @@ export const BookingEngine: React.FC = () => {
                               aria-pressed={(selectedGearImages[gear.id] || 0) === imageIndex}
                               className={`h-10 w-12 shrink-0 overflow-hidden rounded-md border transition ${ (selectedGearImages[gear.id] || 0) === imageIndex ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
                             >
-                              <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />
+                              <img src={image} alt="" loading="lazy" className="h-full w-full bg-black/20 p-0.5 object-contain" />
                             </button>
                           ))}
                         </div>
@@ -590,7 +590,7 @@ export const BookingEngine: React.FC = () => {
                     {cart.map(item => (
                       <div key={item.id} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:gap-4 sm:p-4">
                         {item.image ? (
-                          <img src={item.image} alt="" className="h-16 w-16 rounded-xl object-cover sm:h-20 sm:w-20" />
+                          <img src={item.image} alt="" className="h-16 w-16 rounded-xl bg-black/10 p-1 object-contain sm:h-20 sm:w-20" />
                         ) : (
                           <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-white/5 text-2xl sm:h-20 sm:w-20" aria-hidden="true">🎥</div>
                         )}
@@ -679,7 +679,7 @@ const PackageCard: React.FC<{ pkg: EventPackage; index: number; onSelect: () => 
     className={`light-feature-card flex gap-4 p-4 rounded-2xl border cursor-pointer transition-all duration-300 ${selected ? 'bg-gold/5 border-gold/40' : 'bg-white/[0.03] border-white/5 hover:border-gold/20 hover:bg-white/[0.05]'}`}
   >
     {pkg.image && (
-      <img src={pkg.image} alt={pkg.title} loading="lazy" className="w-20 h-20 rounded-xl object-cover flex-shrink-0" />
+      <img src={pkg.image} alt={pkg.title} loading="lazy" className="h-20 w-20 flex-shrink-0 rounded-xl bg-black/10 p-1 object-contain" />
     )}
     <div className="flex-1 min-w-0">
       <div className="flex items-start justify-between gap-2">

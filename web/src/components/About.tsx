@@ -105,7 +105,7 @@ export const About: React.FC = () => {
               <motion.img
                 src={media.founderImage}
                 alt={businessInfo.founder.name}
-                className="about-founder-image w-full h-full object-cover"
+                className="about-founder-image h-full w-full bg-black/10 object-contain"
                 style={{ y: parallaxY }}
               />
               {/* Gradient overlay at bottom */}

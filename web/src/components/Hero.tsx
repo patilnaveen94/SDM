@@ -31,7 +31,7 @@ export const Hero: React.FC = () => {
             loop
             muted
             playsInline
-            className="h-[100svh] min-h-[620px] w-full object-cover"
+            className={`h-[100svh] min-h-[620px] w-full ${media.heroVideoUrl ? 'object-cover' : 'bg-black object-contain'}`}
             poster={media.heroFallbackImage}
           >
             <source src={media.heroVideoUrl} type="video/mp4" />

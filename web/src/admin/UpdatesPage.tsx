@@ -170,7 +170,7 @@ export const UpdatesPage: React.FC = () => {
                       )}
                     </div>
                     {image && !imagePreviewFailed.includes(index) && (
-                      <img src={normalizeDriveImageUrl(image)} alt={`Post angle ${index + 1} preview`} onError={() => setImagePreviewFailed(current => current.includes(index) ? current : [...current, index])} className="max-h-48 w-full rounded-xl object-cover" />
+                      <img src={normalizeDriveImageUrl(image)} alt={`Post angle ${index + 1} preview`} onError={() => setImagePreviewFailed(current => current.includes(index) ? current : [...current, index])} className="max-h-48 w-full rounded-xl bg-black/20 p-1 object-contain" />
                     )}
                     {imagePreviewFailed.includes(index) && <p role="alert" className="text-xs text-amber-300">This image could not be previewed. Check that the link is public and points to an image.</p>}
                   </div>
@@ -206,7 +206,7 @@ export const UpdatesPage: React.FC = () => {
         <div className="space-y-4">
           {[...updates].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(post => (
             <div key={post.id} className="bg-white/[0.03] border border-white/5 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 sm:flex-row">
-              {post.image && <img src={post.image} alt="" className="w-20 h-20 rounded-xl object-cover flex-shrink-0" />}
+              {post.image && <img src={post.image} alt="" className="h-20 w-20 flex-shrink-0 rounded-xl bg-black/10 p-1 object-contain" />}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-gray-500">{typeLabels[post.type]}</span>
