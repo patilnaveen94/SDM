@@ -1151,3 +1151,34 @@ html[data-theme='light'] .about-section li .bg-gold {
     print-color-adjust: exact;
   }
 }
+
+.modal-close-button {
+  background-color: #0e7490 !important;
+  border-color: #fff !important;
+  color: #fff !important;
+  box-shadow: 0 6px 18px rgb(8 47 73 / 0.35) !important;
+}
+
+.modal-close-button:hover {
+  background-color: #155e75 !important;
+  color: #fff !important;
+}
+
+.modal-title {
+  color: #0e7490 !important;
+}
+
+html[data-theme='dark'] .modal-title {
+  color: #67e8f9 !important;
+}
+
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

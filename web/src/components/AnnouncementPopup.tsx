@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getPublishedUpdates, UpdatePost } from '../store/dataStore';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from './ModalCloseButton';
 
 const DISMISSED_POPUPS_KEY = 'sdm_dismissed_update_popups';
 
@@ -23,6 +25,10 @@ function getNextPopup(): UpdatePost | null {
 
 export const AnnouncementPopup: React.FC = () => {
   const [post, setPost] = useState<UpdatePost | null>(getNextPopup);
+  useBodyScrollLock(Boolean(post));
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const images = post?.images?.length ? post.images : (post?.image ? [post.image] : []);
+  const activeImageIndex = Math.min(selectedImageIndex, Math.max(0, images.length - 1));
 
   useEffect(() => {
     if (!post) return;
@@ -50,18 +56,32 @@ export const AnnouncementPopup: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-obsidian/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-obsidian/75 p-3 backdrop-blur-sm sm:p-4"
       role="presentation"
       onMouseDown={event => { if (event.target === event.currentTarget) closePopup(); }}
     >
-      <section role="dialog" aria-modal="true" aria-labelledby="announcement-title" className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl">
-        <button type="button" onClick={closePopup} aria-label="Close announcement" className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-xl text-white backdrop-blur hover:bg-black/80">
-          ×
-        </button>
-        {post.image && <img src={post.image} alt="" className="max-h-64 w-full object-cover" />}
-        <div className="p-6 sm:p-8">
+      <section role="dialog" aria-modal="true" aria-labelledby="announcement-title" className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl">
+        <ModalCloseButton label="Close announcement" onClick={closePopup} className="absolute right-3 top-3 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur" />
+        {images.length > 0 && <img src={images[activeImageIndex]} alt={`Announcement image ${activeImageIndex + 1}`} className="h-40 w-full shrink-0 object-cover sm:h-56" />}
+        {images.length > 1 && (
+          <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] p-2">
+            {images.map((image, imageIndex) => (
+              <button
+                key={`${image}-${imageIndex}`}
+                type="button"
+                onClick={() => setSelectedImageIndex(imageIndex)}
+                aria-label={`Show announcement image ${imageIndex + 1}`}
+                aria-pressed={imageIndex === activeImageIndex}
+                className={`h-10 w-12 shrink-0 overflow-hidden rounded-md border transition ${imageIndex === activeImageIndex ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
+              >
+                <img src={image} alt="" className="h-full w-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-8">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{post.type === 'new_gear' ? 'New at SDM' : 'Announcement'}</p>
-          <h2 id="announcement-title" className="mt-2 font-heading text-2xl font-bold text-white">{post.title}</h2>
+          <h2 id="announcement-title" className="modal-title mt-2 font-heading text-2xl font-bold">{post.title}</h2>
           <p className="mt-3 whitespace-pre-line text-sm leading-6 text-gray-400">{post.description}</p>
           <button type="button" onClick={closePopup} className="mt-6 min-h-11 w-full rounded-xl bg-gold px-5 py-3 font-semibold text-obsidian transition-colors hover:bg-gold-light">
             Got it

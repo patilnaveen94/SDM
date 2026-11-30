@@ -1,6 +1,7 @@
 import React from 'react';
 import { businessInfo } from '../assetsConfig';
 import { calculateOrderTotal, getOrderAmountPaid, getOrderBalance, Order } from '../store/dataStore';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface InvoiceModalProps {
   order: Order;
@@ -8,6 +9,7 @@ interface InvoiceModalProps {
 }
 
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) => {
+  useBodyScrollLock(true);
   const subtotal = calculateOrderTotal(order.items, order.days);
   const discount = order.discountAmount || 0;
   const invoiceDate = order.settledAt || order.createdAt;
@@ -22,13 +24,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
   const rateLabel = order.rentalHoursPerPeriod ? `Rate / ${hireHours} hr` : 'Rate / day';
 
   return (
-    <div className="invoice-modal-backdrop fixed inset-0 z-[70] bg-obsidian/90 backdrop-blur-sm flex items-start justify-center p-2 sm:p-4 overflow-y-auto" onClick={onClose}>
+    <div className="invoice-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
       <div className="w-full max-w-3xl my-2 sm:my-6" onClick={event => event.stopPropagation()}>
-        <div className="invoice-actions flex flex-wrap justify-end gap-2 mb-3">
+        <div className="invoice-actions sticky top-0 z-20 mb-3 flex flex-wrap justify-end gap-2 bg-obsidian/95 py-2 backdrop-blur">
           <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-gold text-obsidian text-sm font-bold">
             Download / Print PDF
           </button>
-          <button onClick={onClose} className="px-4 py-2 rounded-lg border border-white/10 text-gray-300 text-sm">
+          <button onClick={onClose} aria-label="Close invoice" className="modal-close-button min-h-10 rounded-lg border-2 px-4 py-2 text-sm font-semibold shadow-lg transition">
             Close
           </button>
         </div>

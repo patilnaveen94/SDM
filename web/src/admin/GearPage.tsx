@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { getGearInventory, getGearInventoryBreakdown, addGearItem, updateGearItem, deleteGearItem, GearItem } from '../store/dataStore';
+import React, { useEffect, useState } from 'react';
+import { getGearInventory, getGearInventoryBreakdown, getOrders, addGearItem, updateGearItem, deleteGearItem, GearItem } from '../store/dataStore';
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from '../components/ModalCloseButton';
 
 const emptyForm: Omit<GearItem, 'id'> = {
   name: '',
@@ -11,6 +13,8 @@ const emptyForm: Omit<GearItem, 'id'> = {
   description: '',
   specs: [],
   image: '',
+  images: [],
+  publiclyVisible: true,
   available: true,
   totalStock: 1,
   currentlyRented: 0,
@@ -19,6 +23,7 @@ const emptyForm: Omit<GearItem, 'id'> = {
 
 const CATEGORIES: { value: GearItem['category']; label: string; emoji: string }[] = [
   { value: 'camera', label: 'Camera', emoji: '🎥' },
+  { value: 'action_camera', label: 'Action Camera', emoji: '🎬' },
   { value: 'lens', label: 'Lens', emoji: '🔭' },
   { value: 'anamorphic', label: 'Anamorphic', emoji: '🎞️' },
   { value: 'drone', label: 'Drone', emoji: '🚁' },
@@ -26,19 +31,33 @@ const CATEGORIES: { value: GearItem['category']; label: string; emoji: string }[
   { value: 'audio', label: 'Audio Equipment', emoji: '🎙️' },
   { value: 'lighting', label: 'Lighting', emoji: '💡' },
   { value: 'accessory', label: 'Accessory', emoji: '🔧' },
+  { value: 'filters', label: 'Filters', emoji: '🔘' },
+  { value: 'tripod', label: 'Tripod', emoji: '📷' },
+  { value: 'monopod', label: 'Monopod', emoji: '📸' },
+  { value: 'monitor', label: 'Monitor', emoji: '🖥️' },
+  { value: 'flash', label: 'Flash', emoji: '⚡' },
+  { value: 'memory_card', label: 'Memory Card', emoji: '💾' },
+  { value: 'card_reader', label: 'Card Reader', emoji: '💳' },
+  { value: 'battery', label: 'Battery', emoji: '🔋' },
+  { value: 'battery_charger', label: 'Battery Charger', emoji: '🔌' },
+  { value: 'cable', label: 'Cable', emoji: '🔗' },
+  { value: 'headphones', label: 'Headphones', emoji: '🎧' },
 ];
 
 export const GearPage: React.FC = () => {
   const [gear, setGear] = useState(getGearInventory());
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedGearId, setSelectedGearId] = useState<string | null>(null);
+  const [selectedGearImageIndex, setSelectedGearImageIndex] = useState(0);
   const [form, setForm] = useState<Omit<GearItem, 'id'>>(emptyForm);
   const [specsInput, setSpecsInput] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [formError, setFormError] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [imagePreviewFailed, setImagePreviewFailed] = useState(false);
+  const [imagePreviewFailed, setImagePreviewFailed] = useState<number[]>([]);
+  useBodyScrollLock(showForm || Boolean(selectedGearId));
 
   const refresh = () => setGear(getGearInventory());
 
@@ -46,16 +65,16 @@ export const GearPage: React.FC = () => {
     setForm(emptyForm);
     setSpecsInput('');
     setFormError('');
-    setImagePreviewFailed(false);
+    setImagePreviewFailed([]);
     setEditingId(null);
     setShowForm(true);
   };
 
   const openEdit = (item: GearItem) => {
-    setForm(item);
+    setForm({ ...item, images: item.images?.length ? item.images : (item.image ? [item.image] : []) });
     setSpecsInput(item.specs.join(', '));
     setFormError('');
-    setImagePreviewFailed(false);
+    setImagePreviewFailed([]);
     setEditingId(item.id);
     setShowForm(true);
   };
@@ -71,7 +90,10 @@ export const GearPage: React.FC = () => {
       return;
     }
     const specs = specsInput.split(',').map(s => s.trim()).filter(Boolean);
-    const data = { ...form, image: normalizeDriveImageUrl(form.image), serialNumber: serialNumber || undefined, specs };
+    const images = (form.images?.length ? form.images : (form.image ? [form.image] : []))
+      .map(image => normalizeDriveImageUrl(image.trim()))
+      .filter(Boolean);
+    const data = { ...form, images, image: images[0] || '', publiclyVisible: form.publiclyVisible !== false, serialNumber: serialNumber || undefined, specs };
     if (editingId) {
       updateGearItem(editingId, data);
     } else {
@@ -81,30 +103,80 @@ export const GearPage: React.FC = () => {
     setShowForm(false);
   };
 
-  const handleImageUpload = async (file?: File) => {
-    if (!file) return;
+  const handleImageUpload = async (files?: FileList) => {
+    if (!files?.length) return;
     setIsUploadingImage(true);
     setFormError('');
+    const uploadedUrls: string[] = [];
+    const uploadErrors: string[] = [];
     try {
-      const { url } = await uploadPublicMediaImage(file);
-      setForm(current => ({ ...current, image: url }));
-      setImagePreviewFailed(false);
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not upload this image.');
+      for (const file of Array.from(files)) {
+        try {
+          const { url } = await uploadPublicMediaImage(file);
+          uploadedUrls.push(url);
+        } catch (error) {
+          uploadErrors.push(error instanceof Error ? error.message : 'Could not upload this image.');
+        }
+      }
+      if (uploadedUrls.length) {
+        setForm(current => {
+          const images = current.images?.length ? current.images : (current.image ? [current.image] : []);
+          const nextImages = [...images, ...uploadedUrls];
+          return { ...current, images: nextImages, image: nextImages[0] || '' };
+        });
+        setImagePreviewFailed([]);
+      }
+      if (uploadErrors.length) setFormError(uploadErrors.join(' '));
     } finally {
       setIsUploadingImage(false);
     }
+  };
+
+  const updateImageUrl = (index: number, value: string) => {
+    setForm(current => {
+      const images = current.images?.length ? [...current.images] : (current.image ? [current.image] : []);
+      images[index] = value;
+      return { ...current, images, image: images[0] || '' };
+    });
+    setImagePreviewFailed(current => current.filter(failedIndex => failedIndex !== index));
+  };
+
+  const addImageUrl = () => {
+    setForm(current => {
+      const images = current.images?.length ? current.images : (current.image ? [current.image] : ['']);
+      return { ...current, images: [...images, ''] };
+    });
+  };
+
+  const removeImageUrl = (index: number) => {
+    setForm(current => {
+      const images = (current.images?.length ? current.images : (current.image ? [current.image] : []))
+        .filter((_, imageIndex) => imageIndex !== index);
+      return { ...current, images, image: images[0] || '' };
+    });
+    setImagePreviewFailed([]);
   };
 
   const handleDelete = (id: string) => {
     if (confirm('Delete this item?')) {
       deleteGearItem(id);
       refresh();
+      setSelectedGearId(null);
     }
   };
 
+  useEffect(() => {
+    if (!selectedGearId) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedGearId(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedGearId]);
+
   const inventory = getGearInventoryBreakdown();
   const inventoryByGearId = new Map(inventory.map(item => [item.gear.id, item]));
+  const allOrders = getOrders();
   const totals = inventory.reduce((summary, item) => ({
     available: summary.available + item.available,
     out: summary.out + item.out,
@@ -117,6 +189,24 @@ export const GearPage: React.FC = () => {
     const searchText = `${item.name} ${item.brand} ${item.category} ${item.serialNumber || ''}`.toLowerCase();
     return matchesCategory && searchText.includes(search.trim().toLowerCase());
   });
+  const selectedGear = gear.find(item => item.id === selectedGearId) || null;
+  const selectedGearInventory = selectedGear ? inventoryByGearId.get(selectedGear.id) : undefined;
+  const lastMonthStart = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const selectedGearOrders = selectedGear
+    ? allOrders.filter(order =>
+      Date.parse(order.createdAt) >= lastMonthStart
+      && order.items.some(orderItem => orderItem.gearId === selectedGear.id),
+    )
+    : [];
+  const selectedGearUnitsOrdered = selectedGearOrders.reduce((sum, order) => (
+    sum + order.items
+      .filter(orderItem => orderItem.gearId === selectedGear?.id)
+      .reduce((orderSum, orderItem) => orderSum + orderItem.quantity, 0)
+  ), 0);
+  const selectedGearImages = selectedGear?.images?.length
+    ? selectedGear.images
+    : (selectedGear?.image ? [selectedGear.image] : []);
+  const selectedGearImage = selectedGearImages[selectedGearImageIndex];
 
   const inputCls = "w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:border-gold focus:outline-none transition-colors placeholder-gray-500";
 
@@ -189,15 +279,18 @@ export const GearPage: React.FC = () => {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-obsidian/80 backdrop-blur-sm flex items-start justify-center p-2 sm:p-4 overflow-y-auto" onClick={() => setShowForm(false)}>
-          <div className="bg-dark-surface border border-white/10 rounded-2xl p-4 sm:p-6 w-full max-w-lg my-2 sm:my-10" onClick={e => e.stopPropagation()}>
-            <div className="mb-5 flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
+          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 mb-5 flex items-start justify-between gap-3 border-b border-white/10 bg-dark-surface pb-4 pt-1">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-300">{editingId ? 'Catalogue update' : 'New catalogue entry'}</p>
-                <h2 className="mt-1 text-xl font-bold text-white">{editingId ? 'Edit gear' : 'Add gear'}</h2>
+                <h2 className="modal-title mt-1 text-xl font-bold">{editingId ? 'Edit gear' : 'Add gear'}</h2>
                 <p className="mt-1 text-xs text-gray-500">Add clear details so your team can identify and manage this item.</p>
               </div>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-cyan-300/20 to-violet-400/20 text-xl">{CATEGORIES.find(category => category.value === form.category)?.emoji || '🎥'}</span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan-300/20 to-violet-400/20 text-xl">{CATEGORIES.find(category => category.value === form.category)?.emoji || '🎥'}</span>
+                <ModalCloseButton label="Close gear form" onClick={() => setShowForm(false)} />
+              </div>
             </div>
             <div className="space-y-3">
               <input placeholder="Item Name *" value={form.name} onChange={e => setForm({...form, name: e.target.value})} className={inputCls} />
@@ -246,20 +339,37 @@ export const GearPage: React.FC = () => {
               <textarea placeholder="Description" value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={2} className={inputCls + ' resize-none'} />
               <input placeholder="Specs (comma separated, e.g. 4K 120fps, Full Frame)" value={specsInput} onChange={e => setSpecsInput(e.target.value)} className={inputCls} />
               <label className="block text-xs text-gray-400">
-                Upload image from this device
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={isUploadingImage} onChange={e => { void handleImageUpload(e.target.files?.[0]); e.currentTarget.value = ''; }} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
+                Upload photos from this device (you can select multiple)
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple disabled={isUploadingImage} onChange={e => { void handleImageUpload(e.currentTarget.files || undefined); e.currentTarget.value = ''; }} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
               </label>
-              <input
-                type="url"
-                placeholder="Image URL or public Google Drive link"
-                value={form.image}
-                onChange={e => { setForm({...form, image: e.target.value}); setImagePreviewFailed(false); }}
-                className={inputCls}
-              />
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-gray-300">Image URLs (different angles)</p>
+                  <button type="button" onClick={addImageUrl} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-cyan-200 hover:border-cyan-300/30">+ Add URL</button>
+                </div>
+                {(form.images?.length ? form.images : (form.image ? [form.image] : [''])).map((image, index) => (
+                  <div key={index} className="space-y-2 rounded-xl border border-white/[0.07] bg-black/10 p-3">
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        placeholder={`Image URL ${index + 1} or public Google Drive link`}
+                        value={image}
+                        onChange={e => updateImageUrl(index, e.target.value)}
+                        className={inputCls}
+                      />
+                      {(form.images?.length || form.image) && (
+                        <button type="button" onClick={() => removeImageUrl(index)} aria-label={`Remove image ${index + 1}`} className="shrink-0 rounded-lg border border-rose-300/10 px-3 text-xs text-rose-300 hover:bg-rose-400/10">Remove</button>
+                      )}
+                    </div>
+                    {image && !imagePreviewFailed.includes(index) && (
+                      <img src={normalizeDriveImageUrl(image)} alt={`Gear angle ${index + 1} preview`} onError={() => setImagePreviewFailed(current => current.includes(index) ? current : [...current, index])} className="h-28 w-full rounded-xl object-cover" />
+                    )}
+                    {imagePreviewFailed.includes(index) && <p role="alert" className="text-xs text-amber-300">This image could not be previewed. Check that the link is public and points to an image.</p>}
+                  </div>
+                ))}
+              </div>
               <p className="text-[10px] leading-5 text-gray-500">Paste a direct image URL or a Google Drive link shared as “Anyone with the link”. Direct image URLs work best.</p>
               {isUploadingImage && <p className="text-xs text-gray-400">Uploading image…</p>}
-              {form.image && !imagePreviewFailed && <img src={normalizeDriveImageUrl(form.image)} alt="Gear preview" onError={() => setImagePreviewFailed(true)} className="h-28 w-full rounded-xl object-cover" />}
-              {imagePreviewFailed && <p role="alert" className="text-xs text-amber-300">This image could not be previewed. Check that the link is public and points to an image.</p>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input type="number" placeholder="Total Stock" value={form.totalStock || ''} onChange={e => setForm({...form, totalStock: Number(e.target.value)})} className={inputCls} />
                 <input type="number" placeholder="Currently Rented" value={form.currentlyRented || ''} onChange={e => setForm({...form, currentlyRented: Number(e.target.value)})} className={inputCls} />
@@ -267,6 +377,13 @@ export const GearPage: React.FC = () => {
               <label className="flex items-center gap-2 text-sm text-gray-300">
                 <input type="checkbox" checked={form.available} onChange={e => setForm({...form, available: e.target.checked})} className="accent-gold" />
                 Available for rent
+              </label>
+              <label className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-gray-300">
+                <input type="checkbox" checked={form.publiclyVisible !== false} onChange={e => setForm({...form, publiclyVisible: e.target.checked})} className="mt-1 accent-gold" />
+                <span>
+                  <span className="block font-medium text-white">Show in public rental catalogue</span>
+                  <span className="mt-1 block text-xs text-gray-500">Turn this off for internal inventory such as card readers or chargers. It will remain in admin tracking.</span>
+                </span>
               </label>
             </div>
             {formError && <p role="alert" className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300">{formError}</p>}
@@ -294,53 +411,163 @@ export const GearPage: React.FC = () => {
           <button onClick={() => { setFilterCategory('all'); setSearch(''); }} className="mt-4 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-gray-300 transition hover:border-cyan-300/30 hover:text-cyan-200">Clear filters</button>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {filteredGear.map(item => {
             const catInfo = CATEGORIES.find(c => c.value === item.category);
             const stock = inventoryByGearId.get(item.id);
             const available = stock?.available ?? Math.max(0, item.totalStock - item.currentlyRented);
             const stockPercentage = item.totalStock > 0 ? Math.min(100, (available / item.totalStock) * 100) : 0;
             return (
-              <article key={item.id} className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.02] shadow-lg shadow-black/5 transition duration-300 hover:-translate-y-1 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/10">
-                <div className="relative h-44 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900">
-                  <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_25%_15%,rgba(34,211,238,.18),transparent_48%),radial-gradient(ellipse_at_80%_90%,rgba(167,139,250,.16),transparent_52%)] text-5xl opacity-80 transition duration-500 group-hover:scale-105">{catInfo?.emoji || '🎥'}</div>
-                  {item.image && <img src={item.image} alt={item.name} onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
-                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/90 to-transparent" />
-                  <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-slate-950/65 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md">{catInfo?.emoji} {catInfo?.label || item.category}</span>
-                  <span className={`absolute right-3 top-3 rounded-full border px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md ${item.available ? 'border-emerald-300/20 bg-emerald-950/70 text-emerald-200' : 'border-rose-300/20 bg-rose-950/70 text-rose-200'}`}>
-                    <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${item.available ? 'bg-emerald-300' : 'bg-rose-300'}`} />{item.available ? 'Listed for rent' : 'Unavailable'}
-                  </span>
-                  <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2">
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => { setSelectedGearId(item.id); setSelectedGearImageIndex(0); }}
+                aria-haspopup="dialog"
+                aria-label={`View details for ${item.name}`}
+                className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.02] text-left shadow-lg shadow-black/5 transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/10 focus:outline-none focus:ring-2 focus:ring-cyan-300/50"
+              >
+                <div className="relative h-28 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900">
+                  <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_25%_15%,rgba(34,211,238,.18),transparent_48%),radial-gradient(ellipse_at_80%_90%,rgba(167,139,250,.16),transparent_52%)] text-4xl opacity-80 transition duration-500 group-hover:scale-105">{catInfo?.emoji || '🎥'}</div>
+                  {item.image && <img src={item.image} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/90 to-transparent" />
+                  <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-slate-950/65 px-2 py-1 text-[9px] font-semibold text-white backdrop-blur-md">{catInfo?.emoji} {catInfo?.label || item.category}</span>
+                  {item.publiclyVisible === false && <span className="absolute right-2.5 top-2.5 rounded-full border border-amber-300/20 bg-amber-950/75 px-2 py-1 text-[9px] font-semibold text-amber-200 backdrop-blur-md">Internal</span>}
+                  <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-slate-300">{item.brand || 'Unbranded'}</p>
-                      <h3 className="mt-0.5 truncate text-lg font-bold text-white">{item.name}</h3>
+                      <p className="truncate text-[9px] font-medium uppercase tracking-[0.14em] text-slate-300">{item.brand || 'Unbranded'}</p>
+                      <h3 className="truncate text-base font-bold text-white">{item.name}</h3>
                     </div>
-                    {item.rentalTier && <span className={`shrink-0 rounded-lg px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.rentalTier === 'hobbyist' ? 'bg-sky-300/15 text-sky-200' : 'bg-violet-300/15 text-violet-200'}`}>{item.rentalTier === 'hobbyist' ? 'Casual' : 'Pro'}</span>}
+                    {item.rentalTier && <span className={`shrink-0 rounded-md px-1.5 py-1 text-[8px] font-bold uppercase ${item.rentalTier === 'hobbyist' ? 'bg-sky-300/15 text-sky-200' : 'bg-violet-300/15 text-violet-200'}`}>{item.rentalTier === 'hobbyist' ? 'Casual' : 'Pro'}</span>}
                   </div>
                 </div>
-                <div className="p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-lg font-bold tracking-tight text-white">₹{item.dailyRate.toLocaleString('en-IN')}<span className="ml-1 text-[10px] font-medium text-gray-500">/ day</span></p>
-                    <span className="text-right text-[10px] font-medium text-gray-400"><span className={available > 0 ? 'text-emerald-300' : 'text-orange-300'}>{available} available</span> <span className="text-gray-600">/ {item.totalStock} units</span></span>
+                <div className="p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-bold text-white">₹{item.dailyRate.toLocaleString('en-IN')}<span className="ml-1 text-[9px] font-medium text-gray-500">/ day</span></p>
+                    <span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${item.available ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>
+                      {item.available ? '● Listed' : '● Unavailable'}
+                    </span>
                   </div>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
-                    <div className={`h-full rounded-full transition-all ${stockPercentage > 50 ? 'bg-gradient-to-r from-emerald-400 to-teal-300' : stockPercentage > 0 ? 'bg-gradient-to-r from-amber-400 to-orange-300' : 'bg-gradient-to-r from-rose-500 to-orange-400'}`} style={{ width: `${stockPercentage}%` }} />
+                  <div className="mt-2 flex items-center justify-between text-[10px] text-gray-400">
+                    <span>📦 {available} available</span>
+                    <span>{stock?.out || 0} out / {item.totalStock} units</span>
                   </div>
-                  {(item.serialNumber || item.description || item.specs.length > 0) && (
-                    <div className="mt-3 space-y-2">
-                      {item.serialNumber && <p className="truncate text-[10px] text-gray-500">Serial no. <span className="font-medium text-gray-300">{item.serialNumber}</span></p>}
-                      {item.description && <p className="line-clamp-2 text-xs leading-5 text-gray-400">{item.description}</p>}
-                      {item.specs.length > 0 && <div className="flex flex-wrap gap-1.5">{item.specs.slice(0, 3).map(spec => <span key={spec} className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[9px] text-gray-400">{spec}</span>)}{item.specs.length > 3 && <span className="px-1 py-1 text-[9px] text-gray-500">+{item.specs.length - 3}</span>}</div>}
-                    </div>
-                  )}
-                  <div className="mt-4 flex gap-2 border-t border-white/[0.07] pt-3">
-                    <button onClick={() => openEdit(item)} className="gear-edit-button flex-1 rounded-xl border border-cyan-300/15 bg-cyan-300/[0.06] py-2.5 text-xs font-semibold text-cyan-100 transition hover:border-cyan-300/30 hover:bg-cyan-300/10">Edit details</button>
-                    <button onClick={() => handleDelete(item.id)} aria-label={`Delete ${item.name}`} className="rounded-xl border border-rose-300/10 bg-rose-400/[0.04] px-3 py-2.5 text-xs font-medium text-rose-300 transition hover:border-rose-300/25 hover:bg-rose-400/10">Delete</button>
+                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.07]">
+                    <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-300" style={{ width: `${stockPercentage}%` }} />
                   </div>
                 </div>
-              </article>
+              </button>
             );
           })}
+        </div>
+      )}
+
+      {selectedGear && (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/75 p-3 backdrop-blur-sm sm:p-6"
+          role="presentation"
+          onMouseDown={event => { if (event.target === event.currentTarget) setSelectedGearId(null); }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="gear-detail-title"
+            className="relative my-0 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 shadow-2xl shadow-cyan-950/30"
+          >
+            <div className="relative h-40 shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 sm:h-56">
+              {selectedGearImage ? (
+                <img src={selectedGearImage} alt={`${selectedGear.name} angle ${selectedGearImageIndex + 1}`} className="absolute inset-0 h-full w-full object-cover" />
+              ) : (
+                <div className="absolute inset-0 grid place-items-center text-7xl">{CATEGORIES.find(category => category.value === selectedGear.category)?.emoji || '🎥'}</div>
+              )}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
+              <ModalCloseButton label="Close gear details" onClick={() => setSelectedGearId(null)} className="absolute right-3 top-3 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur" />
+              <div className="absolute bottom-4 left-5 right-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">{selectedGear.brand || 'Unbranded'} · {CATEGORIES.find(category => category.value === selectedGear.category)?.label || selectedGear.category}</p>
+                <h2 id="gear-detail-title" className="modal-title mt-1 text-2xl font-bold sm:text-3xl">{selectedGear.name}</h2>
+              </div>
+            </div>
+            {selectedGearImages.length > 1 && (
+              <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-white/10 bg-black/20 px-4 py-3">
+                {selectedGearImages.map((image, imageIndex) => (
+                  <button
+                    key={`${image}-${imageIndex}`}
+                    type="button"
+                    onClick={() => setSelectedGearImageIndex(imageIndex)}
+                    aria-label={`Show ${selectedGear.name} angle ${imageIndex + 1}`}
+                    aria-pressed={imageIndex === selectedGearImageIndex}
+                    className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition ${imageIndex === selectedGearImageIndex ? 'border-cyan-300' : 'border-white/10 opacity-70 hover:opacity-100'}`}
+                  >
+                    <img src={image} alt="" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${selectedGear.available ? 'bg-emerald-400/10 text-emerald-200' : 'bg-rose-400/10 text-rose-200'}`}>{selectedGear.available ? '✓ Listed for rent' : '⏸ Unavailable'}</span>
+                {selectedGear.publiclyVisible === false && <span className="rounded-full bg-amber-400/10 px-3 py-1 text-[10px] font-semibold text-amber-200">🔒 Internal only</span>}
+                {selectedGear.rentalTier && <span className="rounded-full bg-violet-400/10 px-3 py-1 text-[10px] font-semibold text-violet-200">{selectedGear.rentalTier === 'hobbyist' ? '📷 Casual hire' : '🎬 Professional'}</span>}
+                {selectedGear.serialNumber && <span className="rounded-full bg-white/[0.06] px-3 py-1 text-[10px] text-gray-300">🏷 Serial: {selectedGear.serialNumber}</span>}
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'Total units', value: selectedGear.totalStock, icon: '📦', style: 'from-cyan-400/15 to-blue-500/5 text-cyan-200' },
+                  { label: 'Currently out', value: selectedGearInventory?.out ?? 0, icon: '🚚', style: 'from-orange-400/15 to-amber-500/5 text-orange-200' },
+                  { label: 'Remaining available', value: selectedGearInventory?.available ?? 0, icon: '✓', style: 'from-emerald-400/15 to-teal-500/5 text-emerald-200' },
+                  { label: 'Reserved ahead', value: selectedGearInventory?.blocked ?? 0, icon: '🗓️', style: 'from-violet-400/15 to-fuchsia-500/5 text-violet-200' },
+                ].map(stat => (
+                  <div key={stat.label} className={`rounded-2xl border border-white/[0.07] bg-gradient-to-br ${stat.style} p-3`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-lg">{stat.icon}</span>
+                      <span className="text-2xl font-bold">{stat.value}</span>
+                    </div>
+                    <p className="mt-1 text-[10px] font-medium text-gray-400">{stat.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-cyan-300/10 bg-gradient-to-r from-cyan-400/[0.08] via-blue-400/[0.05] to-violet-400/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-white">📈 Orders in the last 30 days</p>
+                  <p className="mt-1 text-[10px] text-gray-400">Based on order creation date; includes completed and active orders.</p>
+                </div>
+                <div className="flex items-center gap-5">
+                  <div className="text-center">
+                    <p className="text-xl font-bold text-cyan-200">{selectedGearOrders.length}</p>
+                    <p className="text-[9px] uppercase tracking-wide text-gray-500">Orders</p>
+                  </div>
+                  <div className="h-8 w-px bg-white/10" />
+                  <div className="text-center">
+                    <p className="text-xl font-bold text-violet-200">{selectedGearUnitsOrdered}</p>
+                    <p className="text-[9px] uppercase tracking-wide text-gray-500">Units ordered</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-gray-500">Rental details</p>
+                  <p className="mt-2 text-lg font-bold text-white">₹{selectedGear.dailyRate.toLocaleString('en-IN')} <span className="text-xs font-medium text-gray-500">/ day</span></p>
+                  {selectedGear.description && <p className="mt-2 whitespace-pre-line text-xs leading-5 text-gray-400">{selectedGear.description}</p>}
+                </div>
+                <div className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-gray-500">Specifications</p>
+                  {selectedGear.specs.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {selectedGear.specs.map(spec => <span key={spec} className="rounded-lg border border-cyan-300/10 bg-cyan-300/[0.05] px-2.5 py-1.5 text-[10px] text-cyan-100">{spec}</span>)}
+                    </div>
+                  ) : <p className="mt-2 text-xs text-gray-500">No specifications added.</p>}
+                  {selectedGearInventory?.missing ? <p className="mt-3 text-[10px] text-rose-300">⚠ {selectedGearInventory.missing} unit(s) marked missing</p> : null}
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-col-reverse gap-2 border-t border-white/10 pt-4 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => handleDelete(selectedGear.id)} className="rounded-xl border border-rose-300/15 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-400/10">🗑 Delete gear</button>
+                <button type="button" onClick={() => { setSelectedGearId(null); openEdit(selectedGear); }} className="rounded-xl bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-2.5 text-xs font-bold text-slate-950 transition hover:from-cyan-200 hover:to-sky-300">✎ Edit gear details</button>
+              </div>
+            </div>
+          </section>
         </div>
       )}
     </div>

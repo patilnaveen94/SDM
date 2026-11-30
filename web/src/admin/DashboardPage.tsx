@@ -11,6 +11,8 @@ import {
   getOrderBalance,
   getCustomerProfiles,
   getQuoteRequests,
+  closeQuoteRequest,
+  isOnlineInquiry,
   getQuotations,
   addQuoteRequest,
   isFutureOrderStart,
@@ -20,6 +22,8 @@ import {
 } from '../store/dataStore';
 import { QuotationModal } from './QuotationModal';
 import { AdminCalendar } from './AdminCalendar';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from '../components/ModalCloseButton';
 
 interface DetailRow {
   title: string;
@@ -43,6 +47,7 @@ interface ActiveQuotation {
 export const DashboardPage: React.FC = () => {
   const [, setRefresh] = useState(0);
   const [detail, setDetail] = useState<DashboardDetail | null>(null);
+  useBodyScrollLock(Boolean(detail));
   const [activeQuotation, setActiveQuotation] = useState<ActiveQuotation | null>(null);
   const navigate = useNavigate();
   const reload = () => setRefresh(n => n + 1);
@@ -80,8 +85,10 @@ export const DashboardPage: React.FC = () => {
   const customers = Array.from(customersByPhone.values());
   const quoteRequests = getQuoteRequests();
   const savedQuotations = getQuotations();
-  const openQuotes = quoteRequests.filter(request => !request.convertedOrderId);
-  const onlineEnquiries = openQuotes.filter(request => request.requestType === 'rental');
+  const openQuotes = quoteRequests.filter(request =>
+    isOnlineInquiry(request) && !request.convertedOrderId && request.status !== 'closed',
+  );
+  const onlineEnquiries = openQuotes;
   const today = new Date();
   const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const rentOutOrders = activeOrders.filter(order => order.type === 'rental' && !isFutureOrderStart(order));
@@ -181,6 +188,14 @@ export const DashboardPage: React.FC = () => {
 
   const handleReceiveItem = (id: string) => navigate('/admin/orders', { state: { returnOrderId: id } });
   const handleSettle = (id: string) => { settleOrder(id); reload(); };
+  const handleCloseInquiry = (id: string) => {
+    if (!closeQuoteRequest(id)) {
+      window.alert('This inquiry could not be closed. It may already be converted or no longer exist.');
+      return;
+    }
+    setDetail(null);
+    reload();
+  };
   const createBlankQuotation = () => {
     const now = new Date();
     const requestedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -299,13 +314,13 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {onlineEnquiries.some(request => request.status !== 'approved') && (
+      {onlineEnquiries.length > 0 && (
         <section className="mb-8 rounded-2xl border border-gold/20 bg-gold/5 p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-gold">🛒 New online rental enquiries</h2>
+              <h2 className="text-sm font-semibold text-gold">✉ New online enquiries</h2>
               <p className="mt-1 text-xs text-gray-400">
-                {onlineEnquiries.filter(request => request.status !== 'approved').length} request(s) waiting for review
+                {onlineEnquiries.length} open request(s) waiting for review or order conversion
               </p>
             </div>
             <button onClick={showQuotes} className="rounded-lg border border-gold/20 px-4 py-2 text-xs font-bold text-gold hover:bg-gold/10">
@@ -393,17 +408,17 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {detail && (
-        <div className="fixed inset-0 z-50 bg-obsidian/85 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setDetail(null)}>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/85 p-3 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setDetail(null); }}>
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="dashboard-detail-title"
-            className="w-full max-w-2xl max-h-[80vh] overflow-y-auto bg-dark-surface border border-white/10 rounded-2xl p-5 sm:p-6"
-            onClick={event => event.stopPropagation()}
+            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6"
+            onMouseDown={event => event.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-4 mb-5">
-              <h2 id="dashboard-detail-title" className="text-lg font-bold text-white">{detail.title}</h2>
-              <button onClick={() => setDetail(null)} aria-label="Close details" className="text-gray-400 hover:text-white text-xl">×</button>
+            <div className="sticky top-0 z-10 mb-5 flex items-center justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
+              <h2 id="dashboard-detail-title" className="modal-title text-lg font-bold">{detail.title}</h2>
+              <ModalCloseButton label="Close details" onClick={() => setDetail(null)} />
             </div>
             {detail.rows.length === 0 && !detail.quoteRequests?.length && !detail.quotations?.length ? (
               <p className="py-8 text-center text-sm text-gray-500">Nothing to show here yet.</p>
@@ -431,7 +446,7 @@ export const DashboardPage: React.FC = () => {
             {detail.quoteRequests?.map(request => (
               <div key={request.id} className="mt-4 flex flex-col gap-3 rounded-xl border border-gold/20 bg-gold/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 text-xs text-gray-300">
-                  <p><span className="font-semibold text-white">{request.customerName}</span> · {request.requestType === 'rental' ? 'Online gear enquiry' : 'Event enquiry'} · {request.status === 'approved' ? 'Approved' : 'Awaiting review'}</p>
+                  <p><span className="font-semibold text-white">{request.customerName}</span> · {request.requestType === 'rental' ? 'Online gear enquiry' : 'Event enquiry'} · {request.status === 'approved' ? 'Approved' : request.status === 'closed' ? 'Closed' : 'Awaiting review'}</p>
                   {request.requestType === 'rental' && (
                     <>
                       <p className="mt-1 text-gray-400">{request.rentalItems?.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
@@ -451,7 +466,14 @@ export const DashboardPage: React.FC = () => {
                     onClick={() => navigate('/admin/orders', { state: { quoteRequest: request } })}
                     className="rounded-lg bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-gold-light"
                   >
-                    {request.requestType === 'rental' ? 'Review & approve' : 'Convert to order'}
+                    {request.requestType === 'rental' ? 'Review & convert' : 'Convert to order'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCloseInquiry(request.id)}
+                    className="rounded-lg border border-red-400/20 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-200 hover:bg-red-500/20"
+                  >
+                    Close inquiry
                   </button>
                 </div>
               </div>

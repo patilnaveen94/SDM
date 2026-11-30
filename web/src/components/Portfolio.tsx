@@ -1,6 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
 import { getMediaConfig } from '../store/mediaStore';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from './ModalCloseButton';
 
 type PortfolioCategory = 'all' | 'wedding' | 'corporate' | 'rental_gear' | 'videos';
 
@@ -15,6 +17,7 @@ const categories: { label: string; value: PortfolioCategory }[] = [
 export const Portfolio: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<PortfolioCategory>('all');
   const [selectedItem, setSelectedItem] = useState<any>(null);
+  useBodyScrollLock(Boolean(selectedItem));
   const sectionRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(sectionRef, { once: true, margin: '-10%' });
 
@@ -117,7 +120,7 @@ export const Portfolio: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-obsidian/95 backdrop-blur-2xl flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-none bg-obsidian/95 p-4 backdrop-blur-2xl"
             role="dialog"
             aria-modal="true"
             aria-label={selectedItem.title}
@@ -138,12 +141,11 @@ export const Portfolio: React.FC = () => {
               ) : (
                 <img src={selectedItem.fullUrl} alt={selectedItem.title} className="w-full max-h-[80vh] object-contain" />
               )}
-              <button
-                type="button"
-                aria-label="Close portfolio preview"
+              <ModalCloseButton
+                label="Close portfolio preview"
                 onClick={() => setSelectedItem(null)}
-                className="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/10 backdrop-blur-sm text-white flex items-center justify-center hover:bg-white/20 transition-colors"
-              >✕</button>
+                className="absolute right-4 top-4 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur sm:right-5 sm:top-5"
+              />
             </motion.div>
           </motion.div>
         )}

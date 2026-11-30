@@ -59,14 +59,13 @@ function captureLegacyState(): Record<string, unknown> {
 
 async function hydratePrivateState(legacyState: Record<string, unknown>): Promise<boolean> {
   const client = getSupabaseClient();
-  const { data: stateRows, error: stateError } = await client
-    .from('sdm_app_state')
-    .select('key,data,revision');
+  const [stateResult, quotesResult] = await Promise.all([
+    client.from('sdm_app_state').select('key,data,revision'),
+    client.from('sdm_quote_requests').select('id,payload'),
+  ]);
+  const { data: stateRows, error: stateError } = stateResult;
   if (stateError) throw stateError;
-
-  const { data: quoteRows, error: quotesError } = await client
-    .from('sdm_quote_requests')
-    .select('id,payload');
+  const { data: quoteRows, error: quotesError } = quotesResult;
   if (quotesError) throw quotesError;
 
   const rows = stateRows || [];
@@ -105,13 +104,17 @@ async function initializeBackendOnce(): Promise<void> {
   const client = getSupabaseClient();
   const legacy = captureLegacyState();
   startupLegacyState = legacy;
-  const { data: publicState, error: publicError } = await client.rpc('sdm_get_public_state');
-  if (publicError) throw publicError;
-  for (const [key, value] of Object.entries((publicState || {}) as Record<string, unknown>)) {
+  const isAdminRoute = /^\/admin(?:\/|$)/.test(window.location.pathname);
+  const [sessionResult, publicStateResult] = await Promise.all([
+    client.auth.getSession(),
+    isAdminRoute ? Promise.resolve(null) : client.rpc('sdm_get_public_state'),
+  ]);
+  if (publicStateResult?.error) throw publicStateResult.error;
+  for (const [key, value] of Object.entries((publicStateResult?.data || {}) as Record<string, unknown>)) {
     cacheValue(key, value);
   }
 
-  const { data: sessionData, error: sessionError } = await client.auth.getSession();
+  const { data: sessionData, error: sessionError } = sessionResult;
   if (sessionError) throw sessionError;
   const session = sessionData.session;
   if (!session) {

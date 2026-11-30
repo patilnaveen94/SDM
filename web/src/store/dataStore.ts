@@ -19,12 +19,16 @@ export interface GearItem {
   id: string;
   name: string;
   serialNumber?: string;
-  category: 'camera' | 'lens' | 'anamorphic' | 'drone' | 'lighting' | 'gimbal' | 'audio' | 'accessory';
+  category: 'camera' | 'action_camera' | 'lens' | 'anamorphic' | 'drone' | 'lighting' | 'gimbal' | 'audio' | 'accessory'
+    | 'filters' | 'tripod' | 'monopod' | 'monitor' | 'flash' | 'memory_card' | 'card_reader' | 'battery'
+    | 'battery_charger' | 'cable' | 'headphones';
   brand: string;
   dailyRate: number;
   description: string;
   specs: string[];
   image: string;
+  images?: string[];
+  publiclyVisible?: boolean;
   available: boolean;
   totalStock: number;
   currentlyRented: number;
@@ -99,6 +103,7 @@ export interface UpdatePost {
   title: string;
   description: string;
   image?: string;
+  images?: string[];
   videoUrl?: string;
   createdAt: string;
   published: boolean;
@@ -129,9 +134,17 @@ export interface QuoteRequest {
   requestType?: 'event_booking' | 'rental';
   rentalItems?: OrderItem[];
   estimatedTotal?: number;
-  status?: 'pending' | 'approved';
+  status?: 'pending' | 'approved' | 'closed';
   approvedAt?: string;
+  convertedAt?: string;
+  closedAt?: string;
   convertedOrderId?: string;
+}
+
+export function isOnlineInquiry(request: QuoteRequest): boolean {
+  if (request.requestType === 'rental' || request.requestType === 'event_booking') return true;
+  return request.eventType !== 'New quotation'
+    && Boolean(request.customerName.trim() || request.customerPhone.trim() || request.customerEmail.trim());
 }
 
 export interface QuotationLine {
@@ -247,6 +260,12 @@ export function calculateOrderTotal(items: OrderItem[], days: number): number {
   return items.reduce((sum, item) => sum + (item.includedAddon ? 0 : item.dailyRate * item.quantity * days), 0);
 }
 
+function calculateOrderDays(order: Pick<Order, 'startDate' | 'endDate' | 'startTime' | 'endTime' | 'rentalHoursPerPeriod'>): number {
+  return order.rentalHoursPerPeriod && order.startTime && order.endTime
+    ? Math.max(1, Math.ceil(((new Date(`${order.endDate}T${order.endTime}`).getTime() - new Date(`${order.startDate}T${order.startTime}`).getTime()) / 3600000) / order.rentalHoursPerPeriod))
+    : calculateDays(order.startDate, order.endDate);
+}
+
 export function isFutureOrderStart(order: Pick<Order, 'startDate' | 'startTime'>, now = new Date()): boolean {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   if (order.startDate !== today) return order.startDate > today;
@@ -258,14 +277,21 @@ export function isFutureOrderStart(order: Pick<Order, 'startDate' | 'startTime'>
 // ─── Gear CRUD ───────────────────────────────────────────────────────────────
 
 export function getGearInventory(): GearItem[] {
-  return getItem<GearItem>(KEYS.GEAR, []).map(gear => ({
-    ...gear,
-    image: normalizeDriveImageUrl(gear.image),
-  }));
+  return getItem<GearItem>(KEYS.GEAR, []).map(gear => {
+    const images = (gear.images?.length ? gear.images : [gear.image])
+      .map(normalizeDriveImageUrl)
+      .filter(Boolean);
+    return {
+      ...gear,
+      image: images[0] || '',
+      images,
+      publiclyVisible: gear.publiclyVisible !== false,
+    };
+  });
 }
 
 export function getAvailableGear(): GearItem[] {
-  return getGearInventory().filter(g => g.available && (g.totalStock - g.currentlyRented) > 0);
+  return getGearInventory().filter(g => g.publiclyVisible !== false && g.available && (g.totalStock - g.currentlyRented) > 0);
 }
 
 export function getGearInventoryBreakdown(): GearInventoryBreakdown[] {
@@ -410,6 +436,15 @@ export function markQuoteRequestApproved(id: string): QuoteRequest | null {
   return all[index];
 }
 
+export function closeQuoteRequest(id: string): QuoteRequest | null {
+  const all = getQuoteRequests();
+  const index = all.findIndex(request => request.id === id);
+  if (index === -1 || all[index].convertedOrderId || all[index].status === 'closed') return null;
+  all[index] = { ...all[index], status: 'closed', closedAt: new Date().toISOString() };
+  setItem(KEYS.QUOTE_REQUESTS, all);
+  return all[index];
+}
+
 export function getQuotations(): SavedQuotation[] {
   return getItem<SavedQuotation>(KEYS.QUOTATIONS, []);
 }
@@ -430,8 +465,15 @@ export function saveQuotation(draft: QuotationDraft, id?: string): SavedQuotatio
 export function markQuoteRequestConverted(id: string, orderId: string): QuoteRequest | null {
   const all = getQuoteRequests();
   const index = all.findIndex(request => request.id === id);
-  if (index === -1) return null;
-  all[index].convertedOrderId = orderId;
+  if (index === -1 || all[index].status === 'closed' || all[index].convertedOrderId) return null;
+  const convertedAt = new Date().toISOString();
+  all[index] = {
+    ...all[index],
+    status: 'approved',
+    approvedAt: all[index].approvedAt || convertedAt,
+    convertedOrderId: orderId,
+    convertedAt,
+  };
   setItem(KEYS.QUOTE_REQUESTS, all);
   return all[index];
 }
@@ -478,9 +520,7 @@ export function getOrderBalance(order: Order): number {
 /** Create order — status starts as 'active', gear counts auto-update */
 export function createOrder(order: Omit<Order, 'id' | 'createdAt' | 'status' | 'paymentStatus' | 'totalAmount' | 'days'>): Order {
   return withBusinessStateBatch(() => {
-    const days = order.rentalHoursPerPeriod && order.startTime && order.endTime
-      ? Math.max(1, Math.ceil(((new Date(`${order.endDate}T${order.endTime}`).getTime() - new Date(`${order.startDate}T${order.startTime}`).getTime()) / 3600000) / order.rentalHoursPerPeriod))
-      : calculateDays(order.startDate, order.endDate);
+    const days = calculateOrderDays(order);
     const subtotal = calculateOrderTotal(order.items, days);
     const discountAmount = Math.min(Math.max(0, order.discountAmount || 0), subtotal);
     const totalAmount = subtotal - discountAmount;
@@ -504,6 +544,109 @@ export function createOrder(order: Omit<Order, 'id' | 'createdAt' | 'status' | '
       rentOutItems(order.items);
     }
     return newOrder;
+  });
+}
+
+export function isOrderEditable(order: Order): boolean {
+  return order.status === 'active'
+    && !order.returnedAt
+    && !(order.partialReturns?.length)
+    && !(order.missingItems?.length)
+    && !Object.values(order.returnedItems || {}).some(quantity => quantity > 0);
+}
+
+type OrderEditInput = Pick<Order,
+  | 'type'
+  | 'customerName'
+  | 'customerPhone'
+  | 'customerEmail'
+  | 'customerAadhaar'
+  | 'customerPan'
+  | 'items'
+  | 'eventType'
+  | 'eventDetails'
+  | 'startDate'
+  | 'endDate'
+  | 'notes'
+  | 'discountAmount'
+  | 'rentalHoursPerPeriod'
+>;
+
+export function updateOrder(orderId: string, updates: OrderEditInput): Order | null {
+  return withBusinessStateBatch(() => {
+    const all = getOrders();
+    const index = all.findIndex(order => order.id === orderId);
+    if (index === -1) return null;
+    const current = all[index];
+    if (!isOrderEditable(current)) return null;
+
+    const currentQuantities = new Map<string, number>();
+    if (current.type === 'rental') {
+      current.items.forEach(item => currentQuantities.set(item.gearId, (currentQuantities.get(item.gearId) || 0) + item.quantity));
+    }
+    if (updates.type === 'rental') {
+      const requestedQuantities = new Map<string, number>();
+      for (const item of updates.items) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+          return null;
+        }
+        requestedQuantities.set(item.gearId, (requestedQuantities.get(item.gearId) || 0) + item.quantity);
+      }
+      const gearById = new Map(getGearInventory().map(item => [item.id, item]));
+      for (const [gearId, quantity] of requestedQuantities) {
+        const gear = gearById.get(gearId);
+        if (!gear) return null;
+        const rentedByOtherOrders = Math.max(0, gear.currentlyRented - (currentQuantities.get(gearId) || 0));
+        if (quantity > gear.totalStock - rentedByOtherOrders) return null;
+      }
+    }
+
+    const days = calculateOrderDays({ ...current, ...updates });
+    const subtotal = calculateOrderTotal(updates.items, days);
+    const discountAmount = Math.min(Math.max(0, updates.discountAmount || 0), subtotal);
+    const totalAmount = subtotal - discountAmount;
+    const amountPaid = typeof current.amountPaid === 'number'
+      ? current.amountPaid
+      : getOrderAmountPaid(current);
+    const updated: Order = {
+      ...current,
+      ...updates,
+      days,
+      discountAmount,
+      totalAmount,
+      amountPaid,
+      paymentStatus: amountPaid >= totalAmount ? 'paid' : amountPaid > 0 ? 'partial' : 'pending',
+    };
+
+    if (current.type === 'rental' && updates.type === 'rental') {
+      returnItems(getOutstandingOrderItems(current));
+      rentOutItems(updates.items);
+    } else if (current.type === 'rental') {
+      returnItems(getOutstandingOrderItems(current));
+    } else if (updates.type === 'rental') {
+      rentOutItems(updates.items);
+    }
+
+    all[index] = updated;
+    setItem(KEYS.ORDERS, all);
+    return updated;
+  });
+}
+
+export function deleteOrder(orderId: string): boolean {
+  return withBusinessStateBatch(() => {
+    const all = getOrders();
+    const index = all.findIndex(order => order.id === orderId);
+    if (index === -1 || all[index].missingItems?.length) return false;
+    const [order] = all.splice(index, 1);
+    if (
+      order.type === 'rental'
+      && (order.status === 'active' || order.status === 'partially_returned')
+    ) {
+      returnItems(getOutstandingOrderItems(order));
+    }
+    setItem(KEYS.ORDERS, all);
+    return true;
   });
 }
 
@@ -619,10 +762,16 @@ export function settleOrder(orderId: string): Order | null {
 // ─── Updates/Feed CRUD ───────────────────────────────────────────────────────
 
 export function getUpdates(): UpdatePost[] {
-  return getItem<UpdatePost>(KEYS.UPDATES, []).map(post => ({
-    ...post,
-    image: post.image ? normalizeDriveImageUrl(post.image) : undefined,
-  }));
+  return getItem<UpdatePost>(KEYS.UPDATES, []).map(post => {
+    const images = (post.images?.length ? post.images : (post.image ? [post.image] : []))
+      .map(normalizeDriveImageUrl)
+      .filter(Boolean);
+    return {
+      ...post,
+      image: images[0],
+      images,
+    };
+  });
 }
 
 export function getPublishedUpdates(): UpdatePost[] {

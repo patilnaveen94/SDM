@@ -1,30 +1,33 @@
 import React, { useState } from 'react';
 import { getUpdates, addUpdate, updatePost, deleteUpdate, UpdatePost } from '../store/dataStore';
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from '../components/ModalCloseButton';
 
 export const UpdatesPage: React.FC = () => {
   const [updates, setUpdates] = useState(getUpdates());
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ title: '', description: '', type: 'announcement' as UpdatePost['type'], image: '', videoUrl: '', published: true, showAsPopup: false });
+  const [form, setForm] = useState<Omit<UpdatePost, 'id' | 'createdAt'>>({ title: '', description: '', type: 'announcement', image: '', images: [], videoUrl: '', published: true, showAsPopup: false });
   const [formError, setFormError] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [imagePreviewFailed, setImagePreviewFailed] = useState(false);
+  const [imagePreviewFailed, setImagePreviewFailed] = useState<number[]>([]);
+  useBodyScrollLock(showForm);
 
   const refresh = () => setUpdates(getUpdates());
 
   const openCreate = () => {
-    setForm({ title: '', description: '', type: 'announcement', image: '', videoUrl: '', published: true, showAsPopup: false });
+    setForm({ title: '', description: '', type: 'announcement', image: '', images: [], videoUrl: '', published: true, showAsPopup: false });
     setFormError('');
-    setImagePreviewFailed(false);
+    setImagePreviewFailed([]);
     setEditingId(null);
     setShowForm(true);
   };
 
   const openEdit = (post: UpdatePost) => {
-    setForm({ title: post.title, description: post.description, type: post.type, image: post.image || '', videoUrl: post.videoUrl || '', published: post.published, showAsPopup: post.showAsPopup || false });
+    setForm({ title: post.title, description: post.description, type: post.type, image: post.image || '', images: post.images?.length ? post.images : (post.image ? [post.image] : []), videoUrl: post.videoUrl || '', published: post.published, showAsPopup: post.showAsPopup || false });
     setFormError('');
-    setImagePreviewFailed(false);
+    setImagePreviewFailed([]);
     setEditingId(post.id);
     setShowForm(true);
   };
@@ -34,28 +37,71 @@ export const UpdatesPage: React.FC = () => {
       setFormError('Add a title and description before saving.');
       return;
     }
+    const images = (form.images?.length ? form.images : (form.image ? [form.image] : []))
+      .map(image => normalizeDriveImageUrl(image.trim()))
+      .filter(Boolean);
+    const data = { ...form, title: form.title.trim(), description: form.description.trim(), images, image: images[0] };
     if (editingId) {
-      updatePost(editingId, { ...form, title: form.title.trim(), description: form.description.trim(), image: normalizeDriveImageUrl(form.image) });
+      updatePost(editingId, data);
     } else {
-      addUpdate({ ...form, title: form.title.trim(), description: form.description.trim(), image: normalizeDriveImageUrl(form.image) });
+      addUpdate(data);
     }
     refresh();
     setShowForm(false);
   };
 
-  const handleImageUpload = async (file?: File) => {
-    if (!file) return;
+  const handleImageUpload = async (files?: FileList) => {
+    if (!files?.length) return;
     setIsUploadingImage(true);
     setFormError('');
+    const uploadedUrls: string[] = [];
+    const uploadErrors: string[] = [];
     try {
-      const { url } = await uploadPublicMediaImage(file);
-      setForm(current => ({ ...current, image: url }));
-      setImagePreviewFailed(false);
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not upload this image.');
+      for (const file of Array.from(files)) {
+        try {
+          const { url } = await uploadPublicMediaImage(file);
+          uploadedUrls.push(url);
+        } catch (error) {
+          uploadErrors.push(error instanceof Error ? error.message : 'Could not upload this image.');
+        }
+      }
+      if (uploadedUrls.length) {
+        setForm(current => {
+          const images = current.images?.length ? current.images : (current.image ? [current.image] : []);
+          const nextImages = [...images, ...uploadedUrls];
+          return { ...current, images: nextImages, image: nextImages[0] };
+        });
+        setImagePreviewFailed([]);
+      }
+      if (uploadErrors.length) setFormError(uploadErrors.join(' '));
     } finally {
       setIsUploadingImage(false);
     }
+  };
+
+  const updateImageUrl = (index: number, value: string) => {
+    setForm(current => {
+      const images = current.images?.length ? [...current.images] : (current.image ? [current.image] : []);
+      images[index] = value;
+      return { ...current, images, image: images[0] || '' };
+    });
+    setImagePreviewFailed(current => current.filter(failedIndex => failedIndex !== index));
+  };
+
+  const addImageUrl = () => {
+    setForm(current => {
+      const images = current.images?.length ? current.images : (current.image ? [current.image] : ['']);
+      return { ...current, images: [...images, ''] };
+    });
+  };
+
+  const removeImageUrl = (index: number) => {
+    setForm(current => {
+      const images = (current.images?.length ? current.images : (current.image ? [current.image] : []))
+        .filter((_, imageIndex) => imageIndex !== index);
+      return { ...current, images, image: images[0] || '' };
+    });
+    setImagePreviewFailed([]);
   };
 
   const handleDelete = (id: string) => {
@@ -82,9 +128,12 @@ export const UpdatesPage: React.FC = () => {
 
       {/* Form */}
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-obsidian/80 backdrop-blur-sm flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto" onClick={() => setShowForm(false)}>
-          <div className="my-2 bg-dark-surface border border-white/10 rounded-2xl p-4 sm:p-6 w-full max-w-lg sm:my-0" onClick={e => e.stopPropagation()}>
-            <h2 className="text-lg font-bold text-white mb-4">{editingId ? 'Edit' : 'New'} Post</h2>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
+          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 mb-4 flex items-center justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
+              <h2 className="modal-title text-lg font-bold">{editingId ? 'Edit' : 'New'} Post</h2>
+              <ModalCloseButton label="Close update form" onClick={() => setShowForm(false)} />
+            </div>
             <div className="space-y-3">
               <select value={form.type} onChange={e => {
                 const type = e.target.value as UpdatePost['type'];
@@ -98,14 +147,37 @@ export const UpdatesPage: React.FC = () => {
               <input placeholder="Title" value={form.title} onChange={e => setForm({...form, title: e.target.value})} className={inputCls} />
               <textarea placeholder="Description" value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3} className={inputCls + ' resize-none'} />
               <label className="block text-xs text-gray-400">
-                Upload image from this device
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={isUploadingImage} onChange={e => { void handleImageUpload(e.target.files?.[0]); e.currentTarget.value = ''; }} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
+                Upload photos from this device (you can select multiple)
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple disabled={isUploadingImage} onChange={e => { void handleImageUpload(e.currentTarget.files || undefined); e.currentTarget.value = ''; }} className="mt-2 block w-full text-xs text-gray-400 file:mr-3 file:rounded-lg file:border-0 file:bg-gold/10 file:px-3 file:py-2 file:font-semibold file:text-gold" />
               </label>
-              <input placeholder="Image URL or public Google Drive link (optional)" value={form.image} onChange={e => { setForm({...form, image: e.target.value}); setImagePreviewFailed(false); }} className={inputCls} />
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-gray-300">Image URLs (different angles)</p>
+                  <button type="button" onClick={addImageUrl} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-gold hover:border-gold/30">+ Add URL</button>
+                </div>
+                {(form.images?.length ? form.images : (form.image ? [form.image] : [''])).map((image, index) => (
+                  <div key={index} className="space-y-2 rounded-xl border border-white/[0.07] bg-black/10 p-3">
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        placeholder={`Image URL ${index + 1} or public Google Drive link`}
+                        value={image}
+                        onChange={e => updateImageUrl(index, e.target.value)}
+                        className={inputCls}
+                      />
+                      {(form.images?.length || form.image) && (
+                        <button type="button" onClick={() => removeImageUrl(index)} aria-label={`Remove image ${index + 1}`} className="shrink-0 rounded-lg border border-rose-300/10 px-3 text-xs text-rose-300 hover:bg-rose-400/10">Remove</button>
+                      )}
+                    </div>
+                    {image && !imagePreviewFailed.includes(index) && (
+                      <img src={normalizeDriveImageUrl(image)} alt={`Post angle ${index + 1} preview`} onError={() => setImagePreviewFailed(current => current.includes(index) ? current : [...current, index])} className="max-h-48 w-full rounded-xl object-cover" />
+                    )}
+                    {imagePreviewFailed.includes(index) && <p role="alert" className="text-xs text-amber-300">This image could not be previewed. Check that the link is public and points to an image.</p>}
+                  </div>
+                ))}
+              </div>
               <p className="text-[10px] leading-5 text-gray-500">For Google Drive, set sharing to “Anyone with the link”. Direct image URLs work best.</p>
               {isUploadingImage && <p className="text-xs text-gray-400">Uploading image…</p>}
-              {form.image && !imagePreviewFailed && <img src={normalizeDriveImageUrl(form.image)} alt="Post preview" onError={() => setImagePreviewFailed(true)} className="max-h-48 w-full rounded-xl object-cover" />}
-              {imagePreviewFailed && <p role="alert" className="text-xs text-amber-300">This image could not be previewed. Check that the link is public and points to an image.</p>}
               <input placeholder="Video URL (optional)" value={form.videoUrl} onChange={e => setForm({...form, videoUrl: e.target.value})} className={inputCls} />
               <label className="flex items-center gap-2 text-sm text-gray-300">
                 <input type="checkbox" checked={form.published} onChange={e => setForm({...form, published: e.target.checked})} className="accent-gold" />
@@ -138,6 +210,7 @@ export const UpdatesPage: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-gray-500">{typeLabels[post.type]}</span>
+                  {post.images && post.images.length > 1 && <span className="text-[10px] text-gray-500">{post.images.length} photos</span>}
                   <span className={`text-[10px] px-2 py-0.5 rounded ${post.published ? 'bg-green-500/10 text-green-400' : 'bg-yellow-500/10 text-yellow-400'}`}>
                     {post.published ? 'Published' : 'Draft'}
                   </span>

@@ -33,7 +33,18 @@ const BackendApp: React.FC = () => {
   }, []);
 
   if (!ready) {
-    return <div className="flex min-h-screen items-center justify-center bg-obsidian text-sm text-gray-400">Connecting to SDM…</div>;
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-obsidian px-6 text-center">
+        <div role="status" aria-live="polite" aria-label="Connecting to SDM" className="flex flex-col items-center">
+          <div className="relative grid h-16 w-16 place-items-center">
+            <div aria-hidden="true" className="absolute inset-0 animate-spin rounded-full border-[3px] border-gold/20 border-t-gold motion-reduce:animate-none" />
+            <span className="font-heading text-lg font-bold text-gold">SDM</span>
+          </div>
+          <p className="mt-5 font-heading text-lg font-semibold text-white">Connecting to SDM</p>
+          <p className="mt-1 text-sm text-gray-400">Getting everything ready for you…</p>
+        </div>
+      </main>
+    );
   }
 
   return (

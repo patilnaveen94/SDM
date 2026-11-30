@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { getGearInventoryBreakdown, getOrderBalance, getOrders, Order } from '../store/dataStore';
+import { getGearInventoryBreakdown, getOrderBalance, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
 
 type ReportPeriod = 'week' | 'month' | 'custom';
 
@@ -58,6 +58,12 @@ function getStatusLabel(order: Order): string {
   return order.status === 'active' ? 'Active' : order.status;
 }
 
+function getInquiryOutcome(request: QuoteRequest): string {
+  if (request.convertedOrderId) return 'Converted to order';
+  if (request.status === 'closed') return 'Closed';
+  return request.status === 'approved' ? 'Approved · open' : 'Open · awaiting review';
+}
+
 export const ReportsPage: React.FC = () => {
   const now = new Date();
   const today = localDateString(now);
@@ -71,6 +77,12 @@ export const ReportsPage: React.FC = () => {
     const date = order.createdAt.slice(0, 10);
     return date >= startDate && date <= endDate;
   });
+  const periodInquiries = getQuoteRequests().filter(request =>
+    isOnlineInquiry(request) && request.createdAt.slice(0, 10) >= startDate && request.createdAt.slice(0, 10) <= endDate,
+  );
+  const convertedInquiries = periodInquiries.filter(request => Boolean(request.convertedOrderId));
+  const closedInquiries = periodInquiries.filter(request => !request.convertedOrderId && request.status === 'closed');
+  const openInquiries = periodInquiries.filter(request => !request.convertedOrderId && request.status !== 'closed');
   const collections = allOrders.flatMap(order => {
     const payments = order.paymentHistory || (order.paymentStatus === 'paid' && order.settledAt
       ? [{ amount: order.totalAmount, paidAt: order.settledAt }]
@@ -149,6 +161,26 @@ export const ReportsPage: React.FC = () => {
       ['Current pending collection across all unpaid orders (INR)', pendingCollection],
       ['Orders created in period', periodOrders.length],
       ['Orders still pending payment', pendingOrders.length],
+      [],
+      ['Online inquiries received in selected period'],
+      ['Inquiry ID', 'Received at', 'Customer', 'Phone', 'Email', 'Type', 'Requested date', 'Details', 'Estimate (INR)', 'Outcome', 'Converted order ID', 'Converted at', 'Closed at'],
+      ...periodInquiries.map(request => [
+        request.id,
+        request.createdAt,
+        request.customerName,
+        request.customerPhone,
+        request.customerEmail,
+        request.requestType === 'rental' ? 'Gear rental' : 'Event / service',
+        request.requestedDate,
+        request.requestType === 'rental'
+          ? request.rentalItems?.map(item => `${item.gearName} x${item.quantity}`).join('; ') || request.message
+          : `${request.eventType}${request.message ? `; ${request.message}` : ''}`,
+        request.estimatedTotal ?? '',
+        getInquiryOutcome(request),
+        request.convertedOrderId || '',
+        request.convertedAt || '',
+        request.closedAt || '',
+      ]),
       [],
       ['Highest rented gear'],
       ['Rank', 'Gear', 'Units rented', 'Hire periods (unit-periods)', 'Gross estimated value (INR)'],
@@ -247,6 +279,65 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       <section className="mb-8 rounded-2xl border border-white/5 bg-white/[0.03] p-5">
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold text-white">Online inquiry outcomes</h2>
+          <p className="mt-1 text-xs text-gray-500">Inquiry cohort received from {startDate} to {endDate}; outcomes reflect the current status.</p>
+        </div>
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            { label: 'Received', value: periodInquiries.length, color: 'text-blue-300' },
+            { label: 'Converted to order', value: convertedInquiries.length, color: 'text-green-400' },
+            { label: 'Closed', value: closedInquiries.length, color: 'text-gray-300' },
+            { label: 'Still open', value: openInquiries.length, color: 'text-amber-300' },
+          ].map(card => (
+            <article key={card.label} className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
+              <p className="text-[10px] text-gray-500">{card.label}</p>
+              <p className={`mt-1 text-2xl font-bold ${card.color}`}>{card.value}</p>
+            </article>
+          ))}
+        </div>
+        {periodInquiries.length === 0 ? (
+          <p className="py-6 text-center text-sm text-gray-500">No online inquiries were received in this period.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="text-[10px] uppercase tracking-wider text-gray-500">
+                <tr>
+                  <th className="pb-3">Received</th>
+                  <th className="pb-3">Customer</th>
+                  <th className="pb-3">Inquiry</th>
+                  <th className="pb-3">Requested date</th>
+                  <th className="pb-3 text-right">Estimate</th>
+                  <th className="pb-3 text-right">Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {periodInquiries.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(request => (
+                  <tr key={request.id} className="border-t border-white/5 text-gray-300">
+                    <td className="py-3">{new Date(request.createdAt).toLocaleDateString('en-IN')}</td>
+                    <td className="py-3">
+                      <p className="font-medium text-white">{request.customerName}</p>
+                      <p className="mt-1 text-gray-500">{request.customerPhone}{request.customerEmail ? ` · ${request.customerEmail}` : ''}</p>
+                    </td>
+                    <td className="py-3">
+                      <p>{request.requestType === 'rental' ? 'Gear rental' : request.eventType}</p>
+                      <p className="mt-1 max-w-xs truncate text-gray-500" title={request.message}>{request.message || request.rentalItems?.map(item => `${item.gearName} ×${item.quantity}`).join(', ') || '—'}</p>
+                    </td>
+                    <td className="py-3">{request.requestedDate}{request.requestedEndDate ? ` – ${request.requestedEndDate}` : ''}</td>
+                    <td className="py-3 text-right">{typeof request.estimatedTotal === 'number' ? formatCurrency(request.estimatedTotal) : '—'}</td>
+                    <td className={`py-3 text-right font-semibold ${request.convertedOrderId ? 'text-green-400' : request.status === 'closed' ? 'text-gray-400' : 'text-amber-300'}`}>
+                      {getInquiryOutcome(request)}
+                      {request.convertedOrderId && <p className="mt-1 text-[10px] font-normal text-gray-500">Order {request.convertedOrderId}</p>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="mb-8 rounded-2xl border border-white/5 bg-white/[0.03] p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-white">Highest rented gear</h2>
@@ -333,7 +424,7 @@ export const ReportsPage: React.FC = () => {
       </section>
 
       <p className="mt-4 text-[10px] text-gray-600">
-        Estimated collection represents net booked order value, not a guarantee of payment. Payments collected are based on recorded settlement dates. This operational report is generated from data stored in this browser.
+        Estimated collection represents net booked order value, not a guarantee of payment. Payments collected are based on recorded settlement dates. Inquiry outcomes are grouped by their original received date.
       </p>
     </div>
   );

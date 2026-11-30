@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { businessInfo } from '../assetsConfig';
 import { getGearInventory, QuoteRequest, QuotationLine, SavedQuotation, saveQuotation } from '../store/dataStore';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface QuotationModalProps {
   request: QuoteRequest;
@@ -16,6 +17,7 @@ function getValidityDate(): string {
 }
 
 export const QuotationModal: React.FC<QuotationModalProps> = ({ request, quotation, onClose, onSaved }) => {
+  useBodyScrollLock(true);
   const gear = getGearInventory();
   const [savedQuotation, setSavedQuotation] = useState(quotation);
   const [saveMessage, setSaveMessage] = useState('');
@@ -86,16 +88,16 @@ export const QuotationModal: React.FC<QuotationModalProps> = ({ request, quotati
   };
 
   return (
-    <div className="quotation-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
+    <div className="quotation-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
       <div className="my-2 w-full max-w-4xl sm:my-4" onClick={event => event.stopPropagation()}>
-        <div className="quotation-actions mb-3 flex flex-wrap justify-end gap-2">
+        <div className="quotation-actions sticky top-0 z-20 mb-3 flex flex-wrap justify-end gap-2 bg-obsidian/95 py-2 backdrop-blur">
           <button onClick={() => window.print()} className="rounded-lg bg-gold px-4 py-2 text-sm font-bold text-obsidian">
             Download / Print quotation
           </button>
           <button onClick={handleSave} className="rounded-lg border border-blue-300/30 bg-blue-500/10 px-4 py-2 text-sm font-bold text-blue-200">
             {savedQuotation ? 'Save changes' : 'Save quotation'}
           </button>
-          <button onClick={onClose} className="rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-300">
+          <button onClick={onClose} aria-label="Close quotation" className="modal-close-button min-h-10 rounded-lg border-2 px-4 py-2 text-sm font-semibold shadow-lg transition">
             Close
           </button>
         </div>

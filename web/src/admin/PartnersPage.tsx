@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { getPartners, addPartner, updatePartner, deletePartner, Partner } from '../store/dataStore';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from '../components/ModalCloseButton';
 
 const emptyForm: Omit<Partner, 'id'> = {
   name: '',
@@ -15,6 +17,7 @@ export const PartnersPage: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<Partner, 'id'>>(emptyForm);
+  useBodyScrollLock(showForm);
 
   const refresh = () => setPartners(getPartners());
 
@@ -69,9 +72,12 @@ export const PartnersPage: React.FC = () => {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-obsidian/80 backdrop-blur-sm flex items-start justify-center p-2 sm:p-4 overflow-y-auto" onClick={() => setShowForm(false)}>
-          <div className="bg-dark-surface border border-white/10 rounded-2xl p-4 sm:p-6 w-full max-w-md my-2 sm:my-10" onClick={e => e.stopPropagation()}>
-            <h2 className="text-lg font-bold text-white mb-4">{editingId ? 'Edit' : 'Add'} Partner</h2>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
+          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 mb-4 flex items-center justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
+              <h2 className="modal-title text-lg font-bold">{editingId ? 'Edit' : 'Add'} Partner</h2>
+              <ModalCloseButton label="Close partner form" onClick={() => setShowForm(false)} />
+            </div>
             <div className="space-y-3">
               <input placeholder="Partner / Brand Name *" value={form.name} onChange={e => setForm({...form, name: e.target.value})} className={inputCls} />
               <input placeholder="Logo Image URL" value={form.logo} onChange={e => setForm({...form, logo: e.target.value})} className={inputCls} />

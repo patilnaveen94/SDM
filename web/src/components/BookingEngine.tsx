@@ -2,6 +2,8 @@ import React, { useState, useRef } from 'react';
 import { AnimatePresence, motion, useInView } from 'framer-motion';
 import { businessInfo, eventPackages, EventPackage } from '../assetsConfig';
 import { submitPublicQuoteRequest, calculateDays, getGearInventory as getAdminGear } from '../store/dataStore';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from './ModalCloseButton';
 
 type TabKey = 'events' | 'rental';
 
@@ -84,19 +86,22 @@ export const BookingEngine: React.FC = () => {
   const [rentalErrors, setRentalErrors] = useState<Record<string, string>>({});
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [rentalSubmitted, setRentalSubmitted] = useState(false);
+  const [selectedGearImages, setSelectedGearImages] = useState<Record<string, number>>({});
+  useBodyScrollLock(isCartOpen);
 
   const sectionRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(sectionRef, { once: true, margin: '-10%' });
 
   // Use admin-managed gear (from dataStore / localStorage)
   const adminGear = getAdminGear();
-  const mergedGear = adminGear.map(g => ({
+  const mergedGear = adminGear.filter(g => g.publiclyVisible !== false).map(g => ({
     id: g.id,
     name: g.name,
     brand: g.brand,
     dailyRate: g.dailyRate,
     category: g.category,
     image: g.image,
+    images: g.images?.length ? g.images : (g.image ? [g.image] : []),
     available: g.available && (g.totalStock - g.currentlyRented) > 0,
     availableQuantity: Math.max(0, g.totalStock - g.currentlyRented),
     rentalTier: g.rentalTier,
@@ -130,6 +135,7 @@ export const BookingEngine: React.FC = () => {
     setSubmitError('');
     try {
       await submitPublicQuoteRequest({
+        requestType: 'event_booking',
         customerName: formData.name.trim(),
         customerPhone: formData.phone,
         customerEmail: formData.email,
@@ -460,8 +466,8 @@ export const BookingEngine: React.FC = () => {
                       className="light-feature-card group overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-gold/20"
                     >
                       <div className="relative h-28 overflow-hidden min-[420px]:h-36 sm:h-44">
-                        {gear.image ? (
-                          <img src={gear.image} alt={gear.name} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                        {(gear.images[selectedGearImages[gear.id] || 0] || gear.image) ? (
+                          <img src={gear.images[selectedGearImages[gear.id] || 0] || gear.image} alt={`${gear.name} angle ${(selectedGearImages[gear.id] || 0) + 1}`} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
                         ) : (
                           <div className="w-full h-full bg-white/5 flex items-center justify-center text-4xl">🎥</div>
                         )}
@@ -469,6 +475,22 @@ export const BookingEngine: React.FC = () => {
                         <span className="absolute right-2 top-2 rounded-lg bg-obsidian/70 px-1.5 py-1 text-[8px] text-gray-300 backdrop-blur-sm sm:right-3 sm:top-3 sm:px-2.5 sm:text-[10px]">{tierLabel}</span>
                         {!gear.available && <div className="absolute inset-0 bg-obsidian/70 flex items-center justify-center"><span className="text-red-400 text-xs font-bold">Unavailable</span></div>}
                       </div>
+                      {gear.images.length > 1 && (
+                        <div className="flex gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] p-2" aria-label={`${gear.name} image angles`}>
+                          {gear.images.map((image, imageIndex) => (
+                            <button
+                              key={`${image}-${imageIndex}`}
+                              type="button"
+                              onClick={() => setSelectedGearImages(current => ({ ...current, [gear.id]: imageIndex }))}
+                              aria-label={`Show ${gear.name} angle ${imageIndex + 1}`}
+                              aria-pressed={(selectedGearImages[gear.id] || 0) === imageIndex}
+                              className={`h-10 w-12 shrink-0 overflow-hidden rounded-md border transition ${ (selectedGearImages[gear.id] || 0) === imageIndex ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
+                            >
+                              <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="p-3 sm:p-4">
                         <p className="truncate text-[9px] uppercase tracking-wider text-gray-500 sm:text-[10px]">{gear.brand}</p>
                         <h4 className="mt-1 line-clamp-2 min-h-10 text-xs font-semibold leading-5 text-white sm:text-sm">{gear.name}</h4>
@@ -516,7 +538,7 @@ export const BookingEngine: React.FC = () => {
       <AnimatePresence>
         {isCartOpen && (
           <motion.div
-            className="fixed inset-0 z-[60] flex items-end justify-center bg-obsidian/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+            className="fixed inset-0 z-[60] flex items-end justify-center overflow-hidden overscroll-none bg-obsidian/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -530,18 +552,18 @@ export const BookingEngine: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 24, scale: 0.98 }}
               transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-              className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/10 bg-dark-surface p-5 shadow-2xl sm:rounded-3xl sm:p-8"
+              className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-dark-surface p-5 shadow-2xl sm:rounded-3xl sm:p-8"
               onClick={event => event.stopPropagation()}
             >
-              <div className="mb-6 flex items-start justify-between gap-4">
+              <div className="sticky top-0 z-10 mb-6 flex items-start justify-between gap-4 bg-dark-surface pb-3 pt-1">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Rental enquiry</p>
-                  <h3 id="rental-cart-title" className="mt-2 text-2xl font-heading font-bold text-white">
+                  <h3 id="rental-cart-title" className="modal-title mt-2 text-2xl font-heading font-bold">
                     {rentalSubmitted ? 'Request received' : 'Review your gear'}
                   </h3>
                   {!rentalSubmitted && <p className="mt-1 text-sm text-gray-500">Check your items and rental dates before sending.</p>}
                 </div>
-                <button type="button" onClick={closeCart} aria-label="Close rental cart" className="rounded-full border border-white/10 px-3 py-1 text-xl text-gray-400 transition-colors hover:text-white">×</button>
+                <ModalCloseButton label="Close rental cart" onClick={closeCart} className="h-11 w-11" />
               </div>
 
               {rentalSubmitted ? (

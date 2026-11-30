@@ -3,6 +3,7 @@ import { Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { isAdminLoggedIn, adminLogout } from '../store/dataStore';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { hasLegacyStateBackup, importLegacyStateBackup } from '../store/backend';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 const navItems = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: '📊' },
@@ -22,6 +23,7 @@ export const AdminLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [legacyBackupAvailable, setLegacyBackupAvailable] = useState(hasLegacyStateBackup());
   const [actionError, setActionError] = useState('');
+  useBodyScrollLock(sidebarOpen);
   if (!isAdminLoggedIn()) {
     return <Navigate to="/admin" replace />;
   }

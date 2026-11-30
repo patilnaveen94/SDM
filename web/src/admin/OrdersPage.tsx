@@ -1,11 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  getOrders, getGearInventory, getOutstandingOrderItems, createOrder, markItemsPartiallyReturned, settleOrder,
-  Order, OrderItem, QuoteRequest, calculateDays, calculateOrderTotal, markQuoteRequestApproved, markQuoteRequestConverted,
+  getOrders, getGearInventory, getOutstandingOrderItems, createOrder, updateOrder, deleteOrder, isOrderEditable, markItemsPartiallyReturned, settleOrder,
+  Order, OrderItem, GearItem, QuoteRequest, calculateDays, calculateOrderTotal, getOrderAmountPaid, markQuoteRequestConverted,
   searchCustomersByName, saveCustomerProfile, CustomerProfile,
 } from '../store/dataStore';
 import { InvoiceModal } from './InvoiceModal';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from '../components/ModalCloseButton';
 
 export const OrdersPage: React.FC = () => {
   const location = useLocation();
@@ -31,11 +33,13 @@ export const OrdersPage: React.FC = () => {
   const [rentalPeriods, setRentalPeriods] = useState(1);
   const [gearSearch, setGearSearch] = useState('');
   const [quoteRequestId, setQuoteRequestId] = useState<string | null>(null);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [selectedItems, setSelectedItems] = useState<OrderItem[]>([]);
   const [eventType, setEventType] = useState('');
   const [notes, setNotes] = useState('');
   const [discountAmount, setDiscountAmount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
+  const [orderFormError, setOrderFormError] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
   const [returnOrder, setReturnOrder] = useState<Order | null>(null);
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
@@ -51,6 +55,7 @@ export const OrdersPage: React.FC = () => {
   // ─── Save Customer Prompt ─────────────────────────────────────────────────
   const [showSavePrompt, setShowSavePrompt] = useState(false);
   const [lastCreatedOrder, setLastCreatedOrder] = useState<Order | null>(null);
+  useBodyScrollLock(showCreate || showSavePrompt || Boolean(invoiceOrder) || Boolean(returnOrder));
 
   const orderEndDate = orderType === 'rental' && startDate
     ? (() => {
@@ -67,6 +72,14 @@ export const OrdersPage: React.FC = () => {
   const orderTotal = calculatedTotal - appliedDiscount;
   const initialPayment = Math.min(Math.max(0, amountPaid), orderTotal);
   const balanceDue = orderTotal - initialPayment;
+  const editingOrder = editingOrderId ? orders.find(order => order.id === editingOrderId) : undefined;
+
+  const getFormAvailable = (item: GearItem): number => {
+    const quantityInEditedOrder = editingOrder?.type === 'rental'
+      ? editingOrder.items.filter(orderItem => orderItem.gearId === item.id).reduce((sum, orderItem) => sum + orderItem.quantity, 0)
+      : 0;
+    return Math.max(0, item.totalStock - item.currentlyRented + quantityInEditedOrder);
+  };
 
   useEffect(() => {
     const state = location.state as { quoteRequest?: QuoteRequest } | null;
@@ -131,7 +144,7 @@ export const OrdersPage: React.FC = () => {
     const item = gear.find(g => g.id === gearId);
     if (!item || item.category === 'accessory') return;
     if (selectedItems.find(i => i.gearId === gearId)) return;
-    const availQty = item.totalStock - item.currentlyRented;
+    const availQty = getFormAvailable(item);
     if (availQty <= 0) return;
     setSelectedItems([...selectedItems, { gearId: item.id, gearName: item.name, quantity: 1, dailyRate: item.dailyRate }]);
   };
@@ -140,7 +153,7 @@ export const OrdersPage: React.FC = () => {
     const accessory = gear.find(item => item.id === accessoryId && item.category === 'accessory');
     if (!accessory) return;
     const alreadySelected = selectedItems.some(item => item.gearId === accessoryId);
-    if (!alreadySelected && accessory.totalStock - accessory.currentlyRented <= 0) return;
+    if (!alreadySelected && getFormAvailable(accessory) <= 0) return;
     if (alreadySelected) {
       setSelectedItems(current => current.map(item => item.gearId === accessoryId
         ? { ...item, dailyRate: 0, includedAddon: true, bundleWithGearId: cameraId }
@@ -160,7 +173,7 @@ export const OrdersPage: React.FC = () => {
   const updateItemQty = (gearId: string, qty: number) => {
     const item = gear.find(g => g.id === gearId);
     if (!item) return;
-    const maxQty = item.totalStock - item.currentlyRented;
+    const maxQty = getFormAvailable(item);
     setSelectedItems(selectedItems.map(i => i.gearId === gearId ? { ...i, quantity: Math.min(Math.max(1, qty), maxQty) } : i));
   };
 
@@ -173,7 +186,7 @@ export const OrdersPage: React.FC = () => {
     setCustomerAadhaar(''); setCustomerPan('');
     setStartDate(''); setEndDate(''); setRentalPeriods(1); setGearSearch('');
     setSelectedItems([]); setEventType(''); setNotes(''); setDiscountAmount(0); setAmountPaid(0);
-    setQuoteRequestId(null);
+    setQuoteRequestId(null); setEditingOrderId(null); setOrderFormError('');
   };
 
   const closeCreate = () => {
@@ -181,8 +194,70 @@ export const OrdersPage: React.FC = () => {
     resetForm();
   };
 
-  const handleCreate = () => {
+  const openEditOrder = (order: Order) => {
+    if (!isOrderEditable(order)) return;
+    setCustomerName(order.customerName);
+    setCustomerPhone(order.customerPhone);
+    setCustomerEmail(order.customerEmail);
+    setCustomerAadhaar(order.customerAadhaar || '');
+    setCustomerPan(order.customerPan || '');
+    setOrderType(order.type);
+    setStartDate(order.startDate);
+    setEndDate(order.endDate);
+    setRentalPeriods(Math.max(1, order.days));
+    setGearSearch('');
+    setQuoteRequestId(null);
+    setEditingOrderId(order.id);
+    setSelectedItems(order.items.map(item => ({ ...item })));
+    setEventType(order.eventType || '');
+    setNotes(order.notes || '');
+    setDiscountAmount(order.discountAmount || 0);
+    setAmountPaid(getOrderAmountPaid(order));
+    setOrderFormError('');
+    setShowCreate(true);
+  };
+
+  const handleDeleteOrder = (order: Order) => {
+    if (order.missingItems?.length) {
+      window.alert('This order has missing gear and cannot be deleted until its inventory record is resolved.');
+      return;
+    }
+    if (!window.confirm(`Permanently delete order for ${order.customerName}? This cannot be undone.${order.status === 'active' || order.status === 'partially_returned' ? ' Any outstanding rental units will be returned to available stock.' : ''}`)) return;
+    if (!deleteOrder(order.id)) {
+      window.alert('The order could not be deleted. Refresh the page and try again.');
+      return;
+    }
+    reload();
+  };
+
+  const handleSaveOrder = () => {
     if (!customerName || !customerPhone || !startDate || !orderEndDate || selectedItems.length === 0) return;
+    setOrderFormError('');
+    if (editingOrderId) {
+      const updated = updateOrder(editingOrderId, {
+        type: orderType,
+        customerName,
+        customerPhone,
+        customerEmail,
+        customerAadhaar: customerAadhaar || undefined,
+        customerPan: customerPan || undefined,
+        items: selectedItems,
+        startDate,
+        endDate: orderEndDate,
+        eventType: orderType === 'event_booking' ? eventType : undefined,
+        notes: notes || undefined,
+        discountAmount: appliedDiscount,
+        rentalHoursPerPeriod: orderType === 'rental' ? 24 : undefined,
+      });
+      if (!updated) {
+        setOrderFormError('The order could not be updated. Check that the order is still active and enough gear is available.');
+        return;
+      }
+      setShowCreate(false);
+      resetForm();
+      reload();
+      return;
+    }
     const order = createOrder({
       type: orderType,
       customerName,
@@ -200,8 +275,9 @@ export const OrdersPage: React.FC = () => {
       rentalHoursPerPeriod: orderType === 'rental' ? 24 : undefined,
     });
     if (quoteRequestId) {
-      markQuoteRequestApproved(quoteRequestId);
-      markQuoteRequestConverted(quoteRequestId, order.id);
+      if (!markQuoteRequestConverted(quoteRequestId, order.id)) {
+        window.alert('The order was created, but the inquiry could not be marked as converted. Please update the inquiry from the dashboard.');
+      }
       if (customerEmail.trim()) {
         const subject = `Your SDM rental order ${order.id} is approved`;
         const body = [
@@ -306,13 +382,14 @@ export const OrdersPage: React.FC = () => {
           </button>
         ))}
       </div>
+      <p className="mb-4 text-[10px] text-gray-500">Active orders without return history can be edited. Deleting an order is permanent and requires confirmation.</p>
 
       {/* ─── Save Customer Prompt ─────────────────────────────────────────── */}
       {showSavePrompt && lastCreatedOrder && (
-        <div className="fixed inset-0 z-50 bg-obsidian/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" onClick={() => { setShowSavePrompt(false); setLastCreatedOrder(null); }}>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-3 backdrop-blur-sm sm:p-4" onClick={() => { setShowSavePrompt(false); setLastCreatedOrder(null); }}>
           <div className="bg-dark-surface border border-white/10 rounded-2xl p-5 sm:p-6 w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="text-3xl text-center mb-3">💾</div>
-            <h3 className="text-white font-bold text-base text-center mb-2">Save Customer Details?</h3>
+            <h3 className="modal-title mb-2 text-center text-base font-bold">Save Customer Details?</h3>
             <p className="text-gray-400 text-sm text-center mb-1">
               Save <span className="text-white font-medium">{lastCreatedOrder.customerName}</span>'s details for future orders?
             </p>
@@ -332,14 +409,16 @@ export const OrdersPage: React.FC = () => {
 
       {/* ─── Create Order Modal ───────────────────────────────────────────── */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-obsidian/90 backdrop-blur-sm flex items-start justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain">
-          <div className="bg-dark-surface border border-white/10 rounded-2xl p-4 sm:p-6 w-full max-w-2xl my-2 sm:my-10" onClick={e => e.stopPropagation()}>
-            <div className="mb-6 flex items-start justify-between gap-4">
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
+          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onClick={e => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 mb-6 flex items-start justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
               <div>
-                <h2 className="text-lg font-bold text-white">{quoteRequestId ? 'Edit Enquiry as Order' : 'Create New Order'}</h2>
-                {quoteRequestId && <p className="mt-1 text-xs text-amber-400">{orderType === 'rental' ? 'Review the requested dates and gear, then create the approved order.' : 'Review and edit the enquiry, add equipment, then create the order.'}</p>}
+                <h2 className="modal-title text-lg font-bold">{editingOrderId ? 'Edit Order' : quoteRequestId ? 'Edit Enquiry as Order' : 'Create New Order'}</h2>
+                {editingOrderId
+                  ? <p className="mt-1 text-xs text-gray-500">Payment and return history are preserved when editing order details.</p>
+                  : quoteRequestId && <p className="mt-1 text-xs text-amber-400">{orderType === 'rental' ? 'Review the requested dates and gear, then convert the inquiry into an order.' : 'Review and edit the inquiry, then convert it into an order.'}</p>}
               </div>
-              <button type="button" onClick={closeCreate} aria-label="Close create order" className="rounded-lg px-2 text-2xl leading-none text-gray-400 hover:bg-white/5 hover:text-white">×</button>
+              <ModalCloseButton label="Close create order" onClick={closeCreate} className="h-11 w-11" />
             </div>
 
             {/* Customer Details */}
@@ -486,7 +565,7 @@ export const OrdersPage: React.FC = () => {
               />
               <div className="max-h-48 overflow-y-auto space-y-2 custom-scrollbar pr-2">
                 {gear.filter(item => item.category !== 'accessory' && `${item.name} ${item.brand} ${item.category}`.toLowerCase().includes(gearSearch.trim().toLowerCase())).map(g => {
-                  const avail = g.totalStock - g.currentlyRented;
+                  const avail = getFormAvailable(g);
                   const isSelected = selectedItems.find(i => i.gearId === g.id);
                   return (
                     <div key={g.id} className={`flex items-center justify-between p-3 rounded-xl border transition-all ${isSelected ? 'bg-gold/5 border-gold/30' : 'bg-white/[0.02] border-white/5 hover:border-white/10'}`}>
@@ -533,7 +612,7 @@ export const OrdersPage: React.FC = () => {
                         {accessories.length === 0 ? <p className="text-xs text-gray-500">No accessories match this search.</p> : (
                           <div className="space-y-2">
                             {accessories.map(accessory => {
-                              const available = accessory.totalStock - accessory.currentlyRented;
+                              const available = getFormAvailable(accessory);
                               const selected = selectedItems.find(item => item.gearId === accessory.id);
                               return (
                                 <div key={accessory.id} className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.02] px-3 py-2">
@@ -582,7 +661,8 @@ export const OrdersPage: React.FC = () => {
                     min={0}
                     max={calculatedTotal}
                     step="0.01"
-                    value={discountAmount}
+                    value={discountAmount || ''}
+                    placeholder="0"
                     onChange={event => setDiscountAmount(Math.max(0, Number(event.target.value) || 0))}
                     className={inputCls}
                   />
@@ -602,17 +682,26 @@ export const OrdersPage: React.FC = () => {
                   <span className="text-gold">₹{orderTotal.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="mt-4 border-t border-gold/20 pt-3">
-                  <label htmlFor="order-amount-paid" className="mb-2 block text-xs text-gray-300">Amount paid now (₹)</label>
-                  <input
-                    id="order-amount-paid"
-                    type="number"
-                    min={0}
-                    max={orderTotal}
-                    step="0.01"
-                    value={amountPaid}
-                    onChange={event => setAmountPaid(Math.min(orderTotal, Math.max(0, Number(event.target.value) || 0)))}
-                    className={inputCls}
-                  />
+                  {editingOrderId
+                    ? <p className="mb-2 text-xs text-gray-300">Amount paid to date (₹)</p>
+                    : <label htmlFor="order-amount-paid" className="mb-2 block text-xs text-gray-300">Amount paid now (₹)</label>}
+                  {editingOrderId ? (
+                    <div className={`${inputCls} text-gray-400`} aria-label={`Amount paid to date ₹${initialPayment.toLocaleString('en-IN')}`}>
+                      ₹{initialPayment.toLocaleString('en-IN')} · payment history is unchanged when editing an order
+                    </div>
+                  ) : (
+                    <input
+                      id="order-amount-paid"
+                      type="number"
+                      min={0}
+                      max={orderTotal}
+                      step="0.01"
+                      value={amountPaid || ''}
+                      placeholder="0"
+                      onChange={event => setAmountPaid(Math.min(orderTotal, Math.max(0, Number(event.target.value) || 0)))}
+                      className={inputCls}
+                    />
+                  )}
                   <div className="mt-2 flex justify-between text-xs">
                     <span className="text-green-400">Paid: ₹{initialPayment.toLocaleString('en-IN')}</span>
                     <span className={balanceDue > 0 ? 'text-amber-300' : 'text-green-400'}>Balance: ₹{balanceDue.toLocaleString('en-IN')}</span>
@@ -622,17 +711,19 @@ export const OrdersPage: React.FC = () => {
               </div>
             )}
 
+            {orderFormError && <p role="alert" className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">{orderFormError}</p>}
+
             {/* Notes */}
             <textarea placeholder="Notes (optional)" value={notes} onChange={e => setNotes(e.target.value)} className={inputCls + ' resize-none mb-6'} rows={2} />
 
             {/* Actions */}
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <button
-                onClick={handleCreate}
+                onClick={handleSaveOrder}
                 disabled={!customerName || !customerPhone || !startDate || !orderEndDate || selectedItems.length === 0}
                 className="flex-1 py-3 rounded-xl bg-gold text-obsidian font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed"
               >
-                Create Order
+                {editingOrderId ? 'Save Changes' : quoteRequestId ? 'Convert to Order' : 'Create Order'}
               </button>
               <button onClick={closeCreate} className="flex-1 py-3 rounded-xl border border-white/10 text-gray-400 text-sm">Cancel</button>
             </div>
@@ -711,6 +802,20 @@ export const OrdersPage: React.FC = () => {
                   <button onClick={() => setInvoiceOrder(order)} className="px-4 py-2 rounded-lg bg-blue-500/10 text-blue-300 text-xs font-bold hover:bg-blue-500/20 transition-colors">
                     View / Download Invoice
                   </button>
+                  {isOrderEditable(order) && (
+                    <button onClick={() => openEditOrder(order)} className="rounded-lg border border-cyan-300/15 bg-cyan-300/[0.06] px-4 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-300/10">
+                      Edit Order
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteOrder(order)}
+                    disabled={Boolean(order.missingItems?.length)}
+                    title={order.missingItems?.length ? 'Resolve missing gear before deleting this order.' : 'Permanently delete this order.'}
+                    className="rounded-lg border border-red-400/15 bg-red-500/[0.06] px-4 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Delete Order
+                  </button>
                   {order.status === 'active' && (
                     <button onClick={() => openPartialReturn(order)} className="px-4 py-2 rounded-lg bg-green-500/10 text-green-400 text-xs font-bold hover:bg-green-500/20 transition-colors">
                       ✓ Record Return
@@ -739,14 +844,14 @@ export const OrdersPage: React.FC = () => {
       )}
       {invoiceOrder && <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
       {returnOrder && (
-        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-obsidian/90 p-2 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setReturnOrder(null)}>
-          <section role="dialog" aria-modal="true" aria-labelledby="partial-return-title" className="my-2 w-full max-w-lg rounded-2xl border border-white/10 bg-dark-surface p-4 sm:my-0 sm:p-6" onClick={event => event.stopPropagation()}>
-            <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setReturnOrder(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="partial-return-title" className="max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={event => event.stopPropagation()}>
+            <div className="sticky top-0 z-10 mb-5 flex items-start justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
               <div>
-                <h2 id="partial-return-title" className="text-lg font-bold text-white">Record returned items</h2>
+                <h2 id="partial-return-title" className="modal-title text-lg font-bold">Record returned items</h2>
                 <p className="mt-1 text-xs text-gray-500">{returnOrder.customerName} · Enter quantities received now.</p>
               </div>
-              <button onClick={() => setReturnOrder(null)} aria-label="Close return dialog" className="text-xl text-gray-400 hover:text-white">×</button>
+              <ModalCloseButton label="Close return dialog" onClick={() => setReturnOrder(null)} />
             </div>
             <div className="space-y-3">
               {getOutstandingOrderItems(returnOrder).map(item => (

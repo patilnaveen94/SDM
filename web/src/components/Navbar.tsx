@@ -2,10 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { businessInfo, webNavItems } from '../assetsConfig';
 import { ThemeToggle } from './ThemeToggle';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { ModalCloseButton } from './ModalCloseButton';
 
 export const Navbar: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  useBodyScrollLock(isMobileMenuOpen);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 80);
@@ -18,12 +21,9 @@ export const Navbar: React.FC = () => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setIsMobileMenuOpen(false);
     };
-    const previousBodyOverflow = document.body.style.overflow;
     document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
     };
   }, [isMobileMenuOpen]);
 
@@ -113,14 +113,11 @@ export const Navbar: React.FC = () => {
             aria-label="Main navigation"
             className="fixed inset-0 z-[60] flex flex-col bg-obsidian px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-24 lg:hidden"
           >
-            <button
-              type="button"
+            <ModalCloseButton
+              label="Close navigation menu"
               onClick={() => setIsMobileMenuOpen(false)}
-              aria-label="Close navigation menu"
-              className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 text-2xl text-gray-300 transition-colors hover:bg-white/5 hover:text-white"
-            >
-              ×
-            </button>
+              className="absolute right-4 top-4 h-11 w-11"
+            />
             <div className="mb-8 border-b border-white/10 pb-6">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Explore SDM</p>
               <p className="mt-2 text-sm text-gray-500">Production, gear rentals and hands-on training.</p>
