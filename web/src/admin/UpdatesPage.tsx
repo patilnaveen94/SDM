@@ -3,6 +3,8 @@ import { getUpdates, addUpdate, updatePost, deleteUpdate, UpdatePost } from '../
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { AdminIcon } from './AdminIcon';
+import { AdminPageHeading } from './AdminPageHeading';
 
 export const UpdatesPage: React.FC = () => {
   const [updates, setUpdates] = useState(getUpdates());
@@ -118,20 +120,23 @@ export const UpdatesPage: React.FC = () => {
 
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-heading font-bold text-white">Updates & Feed</h1>
-          <p className="text-gray-500 text-sm mt-1">Publish achievements, new gear, and recent shoots for your visitors</p>
-        </div>
-        <button onClick={openCreate} className="w-full px-5 py-2.5 rounded-xl bg-gold text-obsidian font-bold text-sm sm:w-auto">+ New Post</button>
-      </div>
+      <AdminPageHeading
+        icon="updates"
+        title="Updates & Feed"
+        description="Publish announcements, new gear, and recent shoots."
+        action={(
+          <button onClick={openCreate} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+            <AdminIcon name="plus" className="h-4 w-4" /> New post
+          </button>
+        )}
+      />
 
       {/* Form */}
       {showForm && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
-          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
-            <div className="sticky top-0 z-10 mb-4 flex items-center justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
-              <h2 className="modal-title text-lg font-bold">{editingId ? 'Edit' : 'New'} Post</h2>
+        <div className="mobile-dialog-backdrop fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="update-form-title" className="mobile-dialog-panel my-0 max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between gap-4">
+              <h2 id="update-form-title" className="modal-title text-lg font-bold">{editingId ? 'Edit' : 'New'} Post</h2>
               <ModalCloseButton label="Close update form" onClick={() => setShowForm(false)} />
             </div>
             <div className="space-y-3">

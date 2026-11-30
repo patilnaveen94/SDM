@@ -120,7 +120,7 @@ export const Portfolio: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-none bg-obsidian/95 p-4 backdrop-blur-2xl"
+            className="mobile-lightbox-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-none bg-obsidian/95 p-4 backdrop-blur-2xl"
             role="dialog"
             aria-modal="true"
             aria-label={selectedItem.title}
@@ -131,7 +131,7 @@ export const Portfolio: React.FC = () => {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               transition={{ type: 'spring', damping: 30 }}
-              className="relative max-w-5xl w-full rounded-3xl overflow-hidden"
+              className="mobile-lightbox-panel relative max-w-5xl w-full rounded-3xl overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {selectedItem.type === 'video' ? (

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { adminLogin, isAdminLoggedIn } from '../store/dataStore';
 import { hasAdminPasswordSetupSession, setAdminPassword } from '../store/backend';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { AdminInstallButton } from './AdminInstallButton';
 
 export const AdminLogin: React.FC = () => {
   const [setupPassword, setSetupPassword] = useState(false);
@@ -71,6 +72,7 @@ export const AdminLogin: React.FC = () => {
         <div className="mb-5 flex justify-end">
           <ThemeToggle />
         </div>
+        <AdminInstallButton />
         <div className="mb-8 text-center">
           <span className="admin-login-mark mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl text-xl font-bold">S</span>
           <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-500">Management workspace</p>
@@ -94,7 +96,6 @@ export const AdminLogin: React.FC = () => {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:border-gold focus:outline-none transition-colors"
-                autoFocus
                 autoComplete="username"
                 required
               />

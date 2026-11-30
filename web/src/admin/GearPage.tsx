@@ -3,6 +3,7 @@ import { getGearInventory, getGearInventoryBreakdown, getOrders, addGearItem, up
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { AdminIcon } from './AdminIcon';
 
 const emptyForm: Omit<GearItem, 'id'> = {
   name: '',
@@ -224,7 +225,7 @@ export const GearPage: React.FC = () => {
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Keep your rental catalogue organized. See stock at a glance and update gear details in one place.</p>
           </div>
           <button onClick={openCreate} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:-translate-y-0.5 hover:from-cyan-200 hover:to-sky-300 focus:outline-none focus:ring-2 focus:ring-cyan-200 sm:w-auto">
-            <span className="text-lg leading-none">＋</span> Add gear
+            <AdminIcon name="plus" className="h-4 w-4" /> Add gear
           </button>
         </div>
       </div>
@@ -279,12 +280,12 @@ export const GearPage: React.FC = () => {
 
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
-          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
-            <div className="sticky top-0 z-10 mb-5 flex items-start justify-between gap-3 border-b border-white/10 bg-dark-surface pb-4 pt-1">
+        <div className="mobile-dialog-backdrop fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/80 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="gear-form-title" className="mobile-dialog-panel my-0 max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={e => e.stopPropagation()}>
+            <div className="mb-5 flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-300">{editingId ? 'Catalogue update' : 'New catalogue entry'}</p>
-                <h2 className="modal-title mt-1 text-xl font-bold">{editingId ? 'Edit gear' : 'Add gear'}</h2>
+                <h2 id="gear-form-title" className="modal-title mt-1 text-xl font-bold">{editingId ? 'Edit gear' : 'Add gear'}</h2>
                 <p className="mt-1 text-xs text-gray-500">Add clear details so your team can identify and manage this item.</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -430,7 +431,7 @@ export const GearPage: React.FC = () => {
                   <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_25%_15%,rgba(34,211,238,.18),transparent_48%),radial-gradient(ellipse_at_80%_90%,rgba(167,139,250,.16),transparent_52%)] text-4xl opacity-80 transition duration-500 group-hover:scale-105">{catInfo?.emoji || '🎥'}</div>
                   {item.image && <img src={item.image} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} className="absolute inset-0 h-full w-full p-2 object-contain" />}
                   <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/90 to-transparent" />
-                  <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-slate-950/65 px-2 py-1 text-[9px] font-semibold text-white backdrop-blur-md">{catInfo?.emoji} {catInfo?.label || item.category}</span>
+                  <span data-theme-contrast className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-slate-950/65 px-2 py-1 text-[9px] font-semibold text-white backdrop-blur-md">{catInfo?.emoji} {catInfo?.label || item.category}</span>
                   {item.publiclyVisible === false && <span className="absolute right-2.5 top-2.5 rounded-full border border-amber-300/20 bg-amber-950/75 px-2 py-1 text-[9px] font-semibold text-amber-200 backdrop-blur-md">Internal</span>}
                   <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
                     <div className="min-w-0">
@@ -463,7 +464,7 @@ export const GearPage: React.FC = () => {
 
       {selectedGear && (
         <div
-          className="fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/75 p-3 backdrop-blur-sm sm:p-6"
+          className="mobile-dialog-backdrop fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/75 p-3 backdrop-blur-sm sm:p-6"
           role="presentation"
           onMouseDown={event => { if (event.target === event.currentTarget) setSelectedGearId(null); }}
         >
@@ -471,9 +472,9 @@ export const GearPage: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="gear-detail-title"
-            className="relative my-0 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 shadow-2xl shadow-cyan-950/30"
+            className="gear-detail-dialog mobile-dialog-panel relative my-0 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 shadow-2xl shadow-cyan-950/30"
           >
-            <div className="relative h-40 shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 sm:h-56">
+            <div data-theme-contrast className="relative h-40 shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 sm:h-56">
               {selectedGearImage ? (
                 <img src={selectedGearImage} alt={`${selectedGear.name} angle ${selectedGearImageIndex + 1}`} className="absolute inset-0 h-full w-full bg-black/10 p-1 object-contain" />
               ) : (

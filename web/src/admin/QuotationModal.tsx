@@ -88,7 +88,7 @@ export const QuotationModal: React.FC<QuotationModalProps> = ({ request, quotati
   };
 
   return (
-    <div className="quotation-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
+    <div className="mobile-document-backdrop quotation-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
       <div className="my-2 w-full max-w-4xl sm:my-4" onClick={event => event.stopPropagation()}>
         <div className="quotation-actions sticky top-0 z-20 mb-3 flex flex-wrap justify-end gap-2 bg-obsidian/95 py-2 backdrop-blur">
           <button onClick={() => window.print()} className="rounded-lg bg-gold px-4 py-2 text-sm font-bold text-obsidian">

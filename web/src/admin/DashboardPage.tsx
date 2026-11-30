@@ -22,6 +22,7 @@ import {
 } from '../store/dataStore';
 import { QuotationModal } from './QuotationModal';
 import { AdminCalendar } from './AdminCalendar';
+import { AdminIcon } from './AdminIcon';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 
@@ -262,7 +263,7 @@ export const DashboardPage: React.FC = () => {
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div>
             <p className="mb-2 flex items-center gap-2 text-xs font-medium text-cyan-100/80">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-white/10 text-sm">☀</span>
+              <span className="grid h-7 w-7 place-items-center rounded-lg bg-white/10"><AdminIcon name="calendar" className="h-4 w-4" /></span>
               {today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             </p>
             <h1 className="text-2xl font-heading font-bold tracking-tight text-white sm:text-3xl">Good {today.getHours() < 12 ? 'morning' : today.getHours() < 17 ? 'afternoon' : 'evening'}, Admin</h1>
@@ -273,10 +274,10 @@ export const DashboardPage: React.FC = () => {
               onClick={createBlankQuotation}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:-translate-y-0.5 hover:from-cyan-200 hover:to-sky-300"
             >
-              <span aria-hidden="true">＋</span> Create Quotation
+              <AdminIcon name="plus" className="h-4 w-4" /> Create Quotation
             </button>
             <Link to="/admin/orders" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.12]">
-              <span aria-hidden="true">▤</span> Manage Orders
+              <AdminIcon name="orders" className="h-4 w-4" /> Manage Orders
             </Link>
           </div>
         </div>
@@ -304,7 +305,7 @@ export const DashboardPage: React.FC = () => {
 
       <div className="mb-8">
         <Link to="/admin/inventory" className="inline-flex items-center gap-2 rounded-xl border border-gold/20 bg-gold/5 px-4 py-3 text-sm font-medium text-gold hover:bg-gold/10">
-          📦 Open inventory management
+          <AdminIcon name="inventory" className="h-4 w-4" /> Open inventory management
         </Link>
       </div>
 
@@ -408,15 +409,15 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {detail && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/85 p-3 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setDetail(null); }}>
+        <div className="mobile-dialog-backdrop fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/85 p-3 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setDetail(null); }}>
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="dashboard-detail-title"
-            className="max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6"
+            className="mobile-dialog-panel max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6"
             onMouseDown={event => event.stopPropagation()}
           >
-            <div className="sticky top-0 z-10 mb-5 flex items-center justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
+            <div className="mb-5 flex items-center justify-between gap-4">
               <h2 id="dashboard-detail-title" className="modal-title text-lg font-bold">{detail.title}</h2>
               <ModalCloseButton label="Close details" onClick={() => setDetail(null)} />
             </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { getMediaConfig, updateMediaConfig, addPortfolioItem, deletePortfolioItem, MediaConfig } from '../store/mediaStore';
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
+import { AdminPageHeading } from './AdminPageHeading';
 
 export const MediaPage: React.FC = () => {
   const [config, setConfig] = useState(getMediaConfig());
@@ -60,8 +61,11 @@ export const MediaPage: React.FC = () => {
 
   return (
     <div>
-      <h1 className="text-2xl font-heading font-bold text-white mb-2">Media & Content</h1>
-      <p className="text-gray-500 text-sm mb-8">Manage all images and videos displayed on the website</p>
+      <AdminPageHeading
+        icon="media"
+        title="Media & Content"
+        description="Manage the images and videos displayed across the website."
+      />
 
       {saved && <div className="mb-4 px-4 py-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm">{saved}</div>}
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}

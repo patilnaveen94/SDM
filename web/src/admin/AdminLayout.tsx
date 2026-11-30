@@ -1,37 +1,47 @@
 import React, { useState } from 'react';
-import { Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { isAdminLoggedIn, adminLogout } from '../store/dataStore';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { hasLegacyStateBackup, importLegacyStateBackup } from '../store/backend';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { AdminInstallButton } from './AdminInstallButton';
+import { AdminIcon, AdminIconName } from './AdminIcon';
 
-const navItems = [
-  { label: 'Dashboard', path: '/admin/dashboard', icon: '📊' },
-  { label: 'Gear', path: '/admin/gear', icon: '🎥' },
-  { label: 'Inventory', path: '/admin/inventory', icon: '📦' },
-  { label: 'Orders', path: '/admin/orders', icon: '📋' },
-  { label: 'Reports', path: '/admin/reports', icon: '📈' },
-  { label: 'Updates', path: '/admin/updates', icon: '📢' },
-  { label: 'Testimonials', path: '/admin/testimonials', icon: '💬' },
-  { label: 'Media', path: '/admin/media', icon: '🖼️' },
-  { label: 'Partners', path: '/admin/partners', icon: '🤝' },
-  { label: 'View Site', path: '/', icon: '🌐' },
+const navItems: { label: string; path: string; icon: AdminIconName }[] = [
+  { label: 'Dashboard', path: '/admin/dashboard', icon: 'dashboard' },
+  { label: 'Gear', path: '/admin/gear', icon: 'gear' },
+  { label: 'Inventory', path: '/admin/inventory', icon: 'inventory' },
+  { label: 'Orders', path: '/admin/orders', icon: 'orders' },
+  { label: 'Reports', path: '/admin/reports', icon: 'reports' },
+  { label: 'Updates', path: '/admin/updates', icon: 'updates' },
+  { label: 'Testimonials', path: '/admin/testimonials', icon: 'testimonials' },
+  { label: 'Media', path: '/admin/media', icon: 'media' },
+  { label: 'Partners', path: '/admin/partners', icon: 'partners' },
+  { label: 'View Site', path: '/', icon: 'site' },
+];
+
+const mobileNavItems: { label: string; path: string; icon: AdminIconName }[] = [
+  { label: 'Home', path: '/admin/dashboard', icon: 'dashboard' },
+  { label: 'Orders', path: '/admin/orders', icon: 'orders' },
+  { label: 'Inventory', path: '/admin/inventory', icon: 'inventory' },
+  { label: 'Gear', path: '/admin/gear', icon: 'gear' },
 ];
 
 export const AdminLayout: React.FC = () => {
+  const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [legacyBackupAvailable, setLegacyBackupAvailable] = useState(hasLegacyStateBackup());
   const [actionError, setActionError] = useState('');
   useBodyScrollLock(sidebarOpen);
   if (!isAdminLoggedIn()) {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to="/admin/login" replace />;
   }
 
   const handleLogout = async () => {
     try {
       await adminLogout();
-      navigate('/admin');
+      navigate('/admin/login');
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Unable to sign out.');
     }
@@ -78,7 +88,9 @@ export const AdminLayout: React.FC = () => {
               }`
             }
           >
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-base">{item.icon}</span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-cyan-200">
+              <AdminIcon name={item.icon} className="h-[18px] w-[18px]" />
+            </span>
             {item.label}
           </NavLink>
         ))}
@@ -94,7 +106,7 @@ export const AdminLayout: React.FC = () => {
   return (
     <div className="admin-shell min-h-screen bg-obsidian">
       {/* Mobile header */}
-      <div className="admin-mobile-bar lg:hidden fixed top-0 left-0 right-0 z-40 border-b border-white/5 px-4 py-3 flex items-center justify-between">
+      <div className="admin-mobile-bar lg:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between border-b border-white/5 px-4 py-3">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
           aria-label={sidebarOpen ? 'Close admin navigation' : 'Open admin navigation'}
@@ -126,13 +138,36 @@ export const AdminLayout: React.FC = () => {
       </aside>
 
       {/* Main content */}
-      <main className="admin-content lg:ml-64 p-4 sm:p-6 lg:p-8 pt-16 lg:pt-8 min-h-screen overflow-x-hidden">
+      <main className="admin-content min-h-screen px-4 pb-24 pt-16 sm:p-6 sm:pb-24 lg:ml-64 lg:p-8">
         {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{actionError}</p>}
         <div className="mb-4 hidden justify-end lg:mb-5 lg:flex">
           <ThemeToggle />
         </div>
-        <Outlet />
+        <AdminInstallButton />
+        <div key={location.pathname} className="admin-page-transition">
+          <Outlet />
+        </div>
       </main>
+
+      <nav aria-label="Quick admin navigation" className="admin-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-white/10 bg-slate-950/95 backdrop-blur-xl lg:hidden">
+        {mobileNavItems.map(item => (
+          <NavLink
+            key={item.path}
+            to={item.path}
+            end
+            className={({ isActive }) => `group flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition ${isActive ? 'text-cyan-200' : 'text-gray-400'}`}
+          >
+            {({ isActive }) => (
+              <>
+                <span className={`grid h-8 w-8 place-items-center rounded-xl transition duration-200 group-active:scale-90 ${isActive ? 'bg-cyan-300/10 text-cyan-200' : 'text-gray-400'}`}>
+                  <AdminIcon name={item.icon} className="h-[18px] w-[18px]" />
+                </span>
+                <span>{item.label}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 };

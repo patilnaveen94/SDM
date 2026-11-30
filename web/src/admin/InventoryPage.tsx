@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getGearInventoryBreakdown, getOrders, isFutureOrderStart } from '../store/dataStore';
+import { AdminPageHeading } from './AdminPageHeading';
 
 type InventoryFilter = 'all' | 'available' | 'out' | 'blocked' | 'missing';
 
@@ -34,8 +35,11 @@ export const InventoryPage: React.FC = () => {
 
   return (
     <div>
-      <h1 className="text-2xl font-heading font-bold text-white mb-2">Inventory</h1>
-      <p className="text-gray-500 text-sm mb-8">Track available equipment, active rentals, and upcoming reservations.</p>
+      <AdminPageHeading
+        icon="inventory"
+        title="Inventory"
+        description="Track available equipment, active rentals, and upcoming reservations."
+      />
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-8">
         {[
@@ -51,7 +55,7 @@ export const InventoryPage: React.FC = () => {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="-mx-4 mb-6 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {filterOptions.map(option => (
           <button
             key={option.key}

@@ -8,6 +8,8 @@ import {
 import { InvoiceModal } from './InvoiceModal';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { AdminIcon } from './AdminIcon';
+import { AdminPageHeading } from './AdminPageHeading';
 
 export const OrdersPage: React.FC = () => {
   const location = useLocation();
@@ -368,13 +370,19 @@ export const OrdersPage: React.FC = () => {
 
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-heading font-bold text-white">Orders</h1>
-        <button onClick={() => setShowCreate(true)} className="w-full px-5 py-2.5 rounded-xl bg-gold text-obsidian font-bold text-sm sm:w-auto">+ Create Order</button>
-      </div>
+      <AdminPageHeading
+        icon="orders"
+        title="Orders"
+        description="Create rentals, record returns, and track payments."
+        action={(
+          <button onClick={() => setShowCreate(true)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+            <AdminIcon name="plus" className="h-4 w-4" /> Create order
+          </button>
+        )}
+      />
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="-mx-4 mb-5 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {['all', 'active', 'partially_returned', 'returned_pending_payment', 'settled'].map(s => (
           <button key={s} onClick={() => setFilter(s)} className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${filter === s ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>
             {s === 'all' ? 'All' : s === 'returned_pending_payment' ? 'Pending Payment' : s === 'partially_returned' ? 'Partially Returned' : s.charAt(0).toUpperCase() + s.slice(1)}
@@ -386,10 +394,10 @@ export const OrdersPage: React.FC = () => {
 
       {/* ─── Save Customer Prompt ─────────────────────────────────────────── */}
       {showSavePrompt && lastCreatedOrder && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-3 backdrop-blur-sm sm:p-4" onClick={() => { setShowSavePrompt(false); setLastCreatedOrder(null); }}>
-          <div className="bg-dark-surface border border-white/10 rounded-2xl p-5 sm:p-6 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+        <div className="mobile-dialog-backdrop fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-3 backdrop-blur-sm sm:p-4" onClick={() => { setShowSavePrompt(false); setLastCreatedOrder(null); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="save-customer-title" className="mobile-dialog-panel bg-dark-surface border border-white/10 rounded-2xl p-5 sm:p-6 w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="text-3xl text-center mb-3">💾</div>
-            <h3 className="modal-title mb-2 text-center text-base font-bold">Save Customer Details?</h3>
+            <h3 id="save-customer-title" className="modal-title mb-2 text-center text-base font-bold">Save Customer Details?</h3>
             <p className="text-gray-400 text-sm text-center mb-1">
               Save <span className="text-white font-medium">{lastCreatedOrder.customerName}</span>'s details for future orders?
             </p>
@@ -409,11 +417,11 @@ export const OrdersPage: React.FC = () => {
 
       {/* ─── Create Order Modal ───────────────────────────────────────────── */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
-          <div className="my-0 max-h-[calc(100dvh-1rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onClick={e => e.stopPropagation()}>
-            <div className="sticky top-0 z-10 mb-6 flex items-start justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
+        <div className="mobile-dialog-backdrop fixed inset-0 z-50 grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="order-form-title" className="mobile-dialog-panel my-0 max-h-[calc(100dvh-1rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onClick={e => e.stopPropagation()}>
+            <div className="mb-5 flex items-start justify-between gap-4">
               <div>
-                <h2 className="modal-title text-lg font-bold">{editingOrderId ? 'Edit Order' : quoteRequestId ? 'Edit Enquiry as Order' : 'Create New Order'}</h2>
+                <h2 id="order-form-title" className="modal-title text-lg font-bold">{editingOrderId ? 'Edit Order' : quoteRequestId ? 'Edit Enquiry as Order' : 'Create New Order'}</h2>
                 {editingOrderId
                   ? <p className="mt-1 text-xs text-gray-500">Payment and return history are preserved when editing order details.</p>
                   : quoteRequestId && <p className="mt-1 text-xs text-amber-400">{orderType === 'rental' ? 'Review the requested dates and gear, then convert the inquiry into an order.' : 'Review and edit the inquiry, then convert it into an order.'}</p>}
@@ -844,9 +852,9 @@ export const OrdersPage: React.FC = () => {
       )}
       {invoiceOrder && <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
       {returnOrder && (
-        <div className="fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setReturnOrder(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="partial-return-title" className="max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={event => event.stopPropagation()}>
-            <div className="sticky top-0 z-10 mb-5 flex items-start justify-between gap-4 border-b border-white/10 bg-dark-surface pb-3 pt-1">
+        <div className="mobile-dialog-backdrop fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setReturnOrder(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="partial-return-title" className="mobile-dialog-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={event => event.stopPropagation()}>
+            <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <h2 id="partial-return-title" className="modal-title text-lg font-bold">Record returned items</h2>
                 <p className="mt-1 text-xs text-gray-500">{returnOrder.customerName} · Enter quantities received now.</p>

@@ -56,11 +56,11 @@ export const AnnouncementPopup: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-obsidian/75 p-3 backdrop-blur-sm sm:p-4"
+      className="mobile-dialog-backdrop fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-obsidian/75 p-3 backdrop-blur-sm sm:p-4"
       role="presentation"
       onMouseDown={event => { if (event.target === event.currentTarget) closePopup(); }}
     >
-      <section role="dialog" aria-modal="true" aria-labelledby="announcement-title" className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="announcement-title" className="mobile-dialog-panel relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl">
         <ModalCloseButton label="Close announcement" onClick={closePopup} className="absolute right-3 top-3 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur" />
         {images.length > 0 && <img src={images[activeImageIndex]} alt={`Announcement image ${activeImageIndex + 1}`} className="h-40 w-full shrink-0 bg-black/10 p-1 object-contain sm:h-56" />}
         {images.length > 1 && (

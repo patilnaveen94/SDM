@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { deleteTestimonial, getAdminTestimonials, setTestimonialApproval, Testimonial } from '../store/testimonialStore';
+import { AdminPageHeading } from './AdminPageHeading';
 
 export const TestimonialsPage: React.FC = () => {
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
@@ -55,10 +56,11 @@ export const TestimonialsPage: React.FC = () => {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-heading font-bold text-white">Customer Testimonials</h1>
-        <p className="mt-1 text-sm text-gray-500">Review customer submissions before they appear publicly. Contact details are private to admins.</p>
-      </div>
+      <AdminPageHeading
+        icon="testimonials"
+        title="Customer Testimonials"
+        description="Review submissions before they appear publicly. Contact details are admin-only."
+      />
 
       {error && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
 

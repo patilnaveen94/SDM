@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { getGearInventoryBreakdown, getOrderBalance, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
+import { AdminIcon } from './AdminIcon';
+import { AdminPageHeading } from './AdminPageHeading';
 
 type ReportPeriod = 'week' | 'month' | 'custom';
 
@@ -244,28 +246,29 @@ export const ReportsPage: React.FC = () => {
 
   return (
     <div>
-      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="mb-2 text-2xl font-heading font-bold text-white">Reports & Audit</h1>
-          <p className="text-sm text-gray-500">Collections, discounts, rentals, stock and order-level records.</p>
-        </div>
-        <button onClick={exportReport} className="rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian hover:bg-gold-light">
-          Download CSV report
-        </button>
-      </div>
+      <AdminPageHeading
+        icon="reports"
+        title="Reports & Audit"
+        description="Collections, discounts, rentals, stock and order-level records."
+        action={(
+          <button onClick={exportReport} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+            <AdminIcon name="download" className="h-4 w-4" /> Download CSV
+          </button>
+        )}
+      />
 
-      <div className="mb-6 flex flex-wrap items-end gap-3">
-        <div className="flex gap-2">
-          <button onClick={() => setPreset('week')} className={`rounded-lg px-4 py-2 text-xs font-semibold ${period === 'week' ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400'}`}>This week</button>
-          <button onClick={() => setPreset('month')} className={`rounded-lg px-4 py-2 text-xs font-semibold ${period === 'month' ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400'}`}>This month</button>
+      <div className="mb-6 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+        <div className="col-span-2 flex gap-2 sm:col-span-1">
+          <button onClick={() => setPreset('week')} className={`min-h-11 flex-1 rounded-xl px-4 py-2 text-xs font-semibold transition sm:flex-none ${period === 'week' ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>This week</button>
+          <button onClick={() => setPreset('month')} className={`min-h-11 flex-1 rounded-xl px-4 py-2 text-xs font-semibold transition sm:flex-none ${period === 'month' ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>This month</button>
         </div>
-        <label className="text-xs text-gray-500">From
-          <input type="date" value={startDate} max={endDate} onChange={event => { setStartDate(event.target.value); setPeriod('custom'); }} className="ml-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-white" />
+        <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-500">From
+          <input type="date" value={startDate} max={endDate} onChange={event => { setStartDate(event.target.value); setPeriod('custom'); }} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-white" />
         </label>
-        <label className="text-xs text-gray-500">To
-          <input type="date" value={endDate} min={startDate} onChange={event => { setEndDate(event.target.value); setPeriod('custom'); }} className="ml-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-white" />
+        <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-500">To
+          <input type="date" value={endDate} min={startDate} onChange={event => { setEndDate(event.target.value); setPeriod('custom'); }} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-white" />
         </label>
-        <p className="text-xs text-gray-500">Order totals and discounts use order creation date. Payments collected use payment date. Pending collection includes all unpaid orders.</p>
+        <p className="col-span-2 text-xs leading-5 text-gray-500 sm:basis-full">Order totals and discounts use order creation date. Payments collected use payment date. Pending collection includes all unpaid orders.</p>
       </div>
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

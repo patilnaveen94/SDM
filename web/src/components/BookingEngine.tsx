@@ -538,7 +538,7 @@ export const BookingEngine: React.FC = () => {
       <AnimatePresence>
         {isCartOpen && (
           <motion.div
-            className="fixed inset-0 z-[60] flex items-end justify-center overflow-hidden overscroll-none bg-obsidian/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+            className="mobile-dialog-backdrop fixed inset-0 z-[60] flex items-end justify-center overflow-hidden overscroll-none bg-obsidian/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -552,10 +552,10 @@ export const BookingEngine: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 24, scale: 0.98 }}
               transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-              className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-dark-surface p-5 shadow-2xl sm:rounded-3xl sm:p-8"
+              className="mobile-dialog-panel max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-dark-surface p-5 shadow-2xl sm:rounded-3xl sm:p-8"
               onClick={event => event.stopPropagation()}
             >
-              <div className="sticky top-0 z-10 mb-6 flex items-start justify-between gap-4 bg-dark-surface pb-3 pt-1">
+              <div className="mb-6 flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Rental enquiry</p>
                   <h3 id="rental-cart-title" className="modal-title mt-2 text-2xl font-heading font-bold">

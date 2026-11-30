@@ -24,7 +24,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
   const rateLabel = order.rentalHoursPerPeriod ? `Rate / ${hireHours} hr` : 'Rate / day';
 
   return (
-    <div className="invoice-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
+    <div className="mobile-document-backdrop invoice-modal-backdrop fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onClick={onClose}>
       <div className="w-full max-w-3xl my-2 sm:my-6" onClick={event => event.stopPropagation()}>
         <div className="invoice-actions sticky top-0 z-20 mb-3 flex flex-wrap justify-end gap-2 bg-obsidian/95 py-2 backdrop-blur">
           <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-gold text-obsidian text-sm font-bold">

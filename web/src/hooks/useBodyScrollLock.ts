@@ -11,6 +11,8 @@ let previousBodyStyles: Pick<CSSStyleDeclaration, 'overflow' | 'position' | 'top
   width: '',
 };
 let previousDocumentOverflow = '';
+let previousVisualViewportStyles = { height: '', offsetTop: '' };
+let removeVisualViewportListeners: (() => void) | null = null;
 
 export function useBodyScrollLock(isLocked: boolean): void {
   useEffect(() => {
@@ -30,6 +32,10 @@ export function useBodyScrollLock(isLocked: boolean): void {
         width: body.style.width,
       };
       previousDocumentOverflow = root.style.overflow;
+      previousVisualViewportStyles = {
+        height: root.style.getPropertyValue('--mobile-visual-height'),
+        offsetTop: root.style.getPropertyValue('--mobile-visual-offset-top'),
+      };
       root.style.overflow = 'hidden';
       body.style.overflow = 'hidden';
       body.style.position = 'fixed';
@@ -37,6 +43,32 @@ export function useBodyScrollLock(isLocked: boolean): void {
       body.style.left = '0';
       body.style.right = '0';
       body.style.width = '100%';
+
+      const visualViewport = window.visualViewport;
+      const updateVisualViewport = () => {
+        root.style.setProperty('--mobile-visual-height', `${Math.round(visualViewport?.height || window.innerHeight)}px`);
+        root.style.setProperty('--mobile-visual-offset-top', `${Math.round(visualViewport?.offsetTop || 0)}px`);
+      };
+      updateVisualViewport();
+      visualViewport?.addEventListener('resize', updateVisualViewport);
+      visualViewport?.addEventListener('scroll', updateVisualViewport);
+      window.addEventListener('resize', updateVisualViewport);
+      removeVisualViewportListeners = () => {
+        visualViewport?.removeEventListener('resize', updateVisualViewport);
+        visualViewport?.removeEventListener('scroll', updateVisualViewport);
+        window.removeEventListener('resize', updateVisualViewport);
+        if (previousVisualViewportStyles.height) {
+          root.style.setProperty('--mobile-visual-height', previousVisualViewportStyles.height);
+        } else {
+          root.style.removeProperty('--mobile-visual-height');
+        }
+        if (previousVisualViewportStyles.offsetTop) {
+          root.style.setProperty('--mobile-visual-offset-top', previousVisualViewportStyles.offsetTop);
+        } else {
+          root.style.removeProperty('--mobile-visual-offset-top');
+        }
+        removeVisualViewportListeners = null;
+      };
     }
 
     activeLocks += 1;
@@ -51,6 +83,7 @@ export function useBodyScrollLock(isLocked: boolean): void {
       body.style.right = previousBodyStyles.right;
       body.style.width = previousBodyStyles.width;
       root.style.overflow = previousDocumentOverflow;
+      removeVisualViewportListeners?.();
       window.scrollTo(0, lockedScrollY);
     };
   }, [isLocked]);
