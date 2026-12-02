@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { getPublishedTestimonials, submitTestimonial, Testimonial } from '../store/testimonialStore';
 
 interface FormState {
@@ -12,6 +13,7 @@ const initialForm: FormState = { name: '', phone: '', testimony: '', photo: null
 const inputClass = 'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-gray-500 outline-none transition-colors focus:border-gold';
 
 export const Testimonials: React.FC = () => {
+  const shouldReduceMotion = useReducedMotion();
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [form, setForm] = useState<FormState>(initialForm);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -77,7 +79,13 @@ export const Testimonials: React.FC = () => {
   return (
     <section id="testimonials" className="border-t border-white/5 py-16 sm:py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-9 max-w-3xl sm:mb-12">
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.7, ease: [0.16, 0.7, 0.3, 1] }}
+          className="mb-9 max-w-3xl sm:mb-12"
+        >
           <span className="text-xs font-bold uppercase tracking-[4px] text-gold">Community</span>
           <h2 className="mt-3 font-heading text-3xl font-bold sm:text-4xl md:text-5xl">
             Stories from <span className="text-gold-gradient">our customers.</span>
@@ -85,13 +93,21 @@ export const Testimonials: React.FC = () => {
           <p className="mt-4 max-w-2xl text-sm leading-6 text-gray-400">
             Have worked with SDM? Share your experience. Every submission is reviewed by our team before it appears here.
           </p>
-        </div>
+        </motion.div>
 
         {loadError && <p role="status" className="mb-5 text-sm text-amber-300">{loadError}</p>}
         {!loading && testimonials.length > 0 && (
           <div className="mb-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {testimonials.map(testimonial => (
-              <article key={testimonial.id} className="light-feature-card rounded-2xl border border-white/5 bg-white/[0.03] p-5">
+            {testimonials.map((testimonial, index) => (
+              <motion.article
+                key={testimonial.id}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.55, delay: shouldReduceMotion ? 0 : index * 0.08, ease: [0.16, 0.7, 0.3, 1] }}
+                whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+                className="light-feature-card rounded-2xl border border-white/5 bg-white/[0.03] p-5"
+              >
                 <p className="text-sm leading-6 text-gray-300">“{testimonial.testimony}”</p>
                 <div className="mt-5 flex items-center gap-3 border-t border-white/5 pt-4">
                   <img src={testimonial.photoUrl} alt="" className="h-11 w-11 rounded-lg bg-black/10 p-0.5 object-contain" loading="lazy" />
@@ -100,19 +116,25 @@ export const Testimonials: React.FC = () => {
                     <p className="text-[10px] uppercase tracking-wider text-green-400">Verified publication</p>
                   </div>
                 </div>
-              </article>
+              </motion.article>
             ))}
           </div>
         )}
 
-        <div className="light-feature-card mx-auto max-w-2xl rounded-3xl border border-white/10 bg-white/[0.03] p-5 sm:p-8">
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.65, ease: [0.16, 0.7, 0.3, 1] }}
+          className="light-feature-card mx-auto max-w-2xl rounded-3xl border border-white/10 bg-white/[0.03] p-5 sm:p-8"
+        >
           <h3 className="font-heading text-xl font-bold text-white">Write your testimony</h3>
           <p className="mt-2 text-xs leading-5 text-gray-500">Your phone number is private and only visible to SDM admins. Your photo and testimony appear publicly only after approval.</p>
 
           {submitted ? (
-            <div role="status" className="mt-5 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-300">
+            <motion.div role="status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-5 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-300">
               Thank you. Your testimony has been sent for admin review and will appear on the website only if approved.
-            </div>
+            </motion.div>
           ) : (
             <form onSubmit={handleSubmit} className="mt-5 space-y-3">
               <input required minLength={2} maxLength={100} autoComplete="name" aria-label="Your name" placeholder="Your name" value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={inputClass} />
@@ -129,7 +151,7 @@ export const Testimonials: React.FC = () => {
               </button>
             </form>
           )}
-        </div>
+        </motion.div>
       </div>
     </section>
   );

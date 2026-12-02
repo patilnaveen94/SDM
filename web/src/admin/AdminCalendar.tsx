@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getOrderBalance, Order } from '../store/dataStore';
+import { getOrderBalance, isFutureOrderStart, isOrderReturnOverdue, Order } from '../store/dataStore';
 
 interface DayActivity {
   order: Order;
@@ -154,24 +154,24 @@ export const AdminCalendar: React.FC<{ orders: Order[] }> = ({ orders }) => {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-white">{order.customerName} <span className="text-xs font-normal text-gray-500">· {order.type === 'rental' ? 'Rental' : 'Event booking'}</span></p>
                   <p className="mt-1 text-xs text-gray-400">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  <p className="mt-1 text-[10px] text-gray-500">{formatDate(order.startDate)} – {formatDate(order.endDate)} · {order.status.replace(/_/g, ' ')}</p>
+                  <p className="mt-1 text-[10px] text-gray-500">{formatDate(order.startDate)}{order.startTime ? ` ${order.startTime}` : ''} – {formatDate(order.endDate)}{order.endTime ? ` ${order.endTime}` : ''} · {order.status.replace(/_/g, ' ')}</p>
                   {(() => {
                     const balance = getOrderBalance(order);
-                    const today = formatDateKey(new Date());
+                    const overdue = order.type === 'rental' && isOrderReturnOverdue(order);
                     const fulfillment = order.status === 'settled'
                       ? 'Completed'
                       : order.status === 'returned_pending_payment'
                         ? 'Gear returned · payment outstanding'
-                        : order.status === 'partially_returned'
-                          ? 'Partially returned · still in progress'
-                          : order.endDate < today
-                            ? 'Overdue · gear not fully returned'
-                            : order.startDate > today
+                        : overdue
+                          ? 'Overdue · gear not fully returned'
+                          : order.status === 'partially_returned'
+                            ? 'Partially returned · still in progress'
+                            : isFutureOrderStart(order)
                               ? 'Upcoming · not started'
                               : 'In progress · gear not fully returned';
                     return (
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        <span className={`rounded-full px-2 py-1 text-[10px] ${order.status === 'settled' ? 'bg-green-400/10 text-green-200' : order.status === 'partially_returned' ? 'bg-orange-400/10 text-orange-200' : order.endDate < today ? 'bg-red-400/10 text-red-200' : 'bg-yellow-400/10 text-yellow-200'}`}>
+                        <span className={`rounded-full px-2 py-1 text-[10px] ${order.status === 'settled' ? 'bg-green-400/10 text-green-200' : overdue ? 'bg-red-400/10 text-red-200' : order.status === 'partially_returned' ? 'bg-orange-400/10 text-orange-200' : 'bg-yellow-400/10 text-yellow-200'}`}>
                           {fulfillment}
                         </span>
                         <span className={`rounded-full px-2 py-1 text-[10px] ${balance > 0 ? 'bg-purple-400/10 text-purple-200' : 'bg-green-400/10 text-green-200'}`}>

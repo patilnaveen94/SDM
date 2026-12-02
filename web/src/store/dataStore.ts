@@ -57,6 +57,8 @@ export interface PartialReturnEntry {
   returnedAt: string;
   items: OrderItem[];
   note: string;
+  lateReturnCharge?: number;
+  lateHours?: number;
 }
 
 export interface OrderPayment {
@@ -76,6 +78,7 @@ export interface Order {
   eventType?: string;
   eventDetails?: string;
   discountAmount?: number;
+  lateReturnFees?: number;
   rentalHoursPerPeriod?: 12 | 24;
   totalAmount: number;
   status: 'active' | 'partially_returned' | 'returned_pending_payment' | 'overdue' | 'settled';
@@ -260,10 +263,51 @@ export function calculateOrderTotal(items: OrderItem[], days: number): number {
   return items.reduce((sum, item) => sum + (item.includedAddon ? 0 : item.dailyRate * item.quantity * days), 0);
 }
 
-function calculateOrderDays(order: Pick<Order, 'startDate' | 'endDate' | 'startTime' | 'endTime' | 'rentalHoursPerPeriod'>): number {
+export function calculateOrderDays(order: Pick<Order, 'startDate' | 'endDate' | 'startTime' | 'endTime' | 'rentalHoursPerPeriod'>): number {
   return order.rentalHoursPerPeriod && order.startTime && order.endTime
     ? Math.max(1, Math.ceil(((new Date(`${order.endDate}T${order.endTime}`).getTime() - new Date(`${order.startDate}T${order.startTime}`).getTime()) / 3600000) / order.rentalHoursPerPeriod))
     : calculateDays(order.startDate, order.endDate);
+}
+
+export function getOrderReturnDeadline(order: Pick<Order, 'endDate' | 'endTime'>): Date {
+  if (!order.endTime) {
+    const [year, month, day] = order.endDate.split('-').map(Number);
+    return new Date(year, month - 1, day, 23, 59, 59, 999);
+  }
+  return new Date(`${order.endDate}T${order.endTime}`);
+}
+
+export function isOrderReturnOverdue(order: Pick<Order, 'endDate' | 'endTime'>, now = new Date()): boolean {
+  const deadline = getOrderReturnDeadline(order);
+  return Number.isFinite(deadline.getTime()) && now.getTime() > deadline.getTime();
+}
+
+export interface LateReturnChargeEstimate {
+  lateHours: number;
+  amount: number;
+}
+
+export function calculateLateReturnCharge(
+  order: Pick<Order, 'type' | 'endDate' | 'endTime' | 'items'>,
+  returnedItems: Array<{ gearId: string; quantity: number }>,
+  returnedAt = new Date(),
+): LateReturnChargeEstimate {
+  const deadline = getOrderReturnDeadline(order);
+  const lateMilliseconds = returnedAt.getTime() - deadline.getTime();
+  if (order.type !== 'rental' || !Number.isFinite(lateMilliseconds) || lateMilliseconds <= 0) {
+    return { lateHours: 0, amount: 0 };
+  }
+
+  const lateHours = lateMilliseconds / 3600000;
+  const unroundedAmount = returnedItems.reduce((sum, returnedItem) => {
+    const dailyRate = order.items.find(item => item.gearId === returnedItem.gearId && !item.includedAddon)?.dailyRate || 0;
+    return sum + (dailyRate * returnedItem.quantity * lateHours) / 24;
+  }, 0);
+
+  return {
+    lateHours,
+    amount: Math.ceil(unroundedAmount - 1e-9),
+  };
 }
 
 export function isFutureOrderStart(order: Pick<Order, 'startDate' | 'startTime'>, now = new Date()): boolean {
@@ -483,8 +527,11 @@ export function getActiveOrders(): Order[] {
 }
 
 export function getOverdueOrders(): Order[] {
-  const today = new Date().toISOString().split('T')[0];
-  return getOrders().filter(o => (o.status === 'active' || o.status === 'partially_returned') && o.endDate < today);
+  return getOrders().filter(o =>
+    o.type === 'rental'
+    && (o.status === 'active' || o.status === 'partially_returned')
+    && isOrderReturnOverdue(o),
+  );
 }
 
 export function getPendingPaymentOrders(): Order[] {
@@ -515,6 +562,13 @@ export function getOrderAmountPaid(order: Order): number {
 
 export function getOrderBalance(order: Order): number {
   return Math.max(0, order.totalAmount - getOrderAmountPaid(order));
+}
+
+export function getLateReturnFees(order: Order): number {
+  if (typeof order.lateReturnFees === 'number' && Number.isFinite(order.lateReturnFees)) {
+    return Math.max(0, order.lateReturnFees);
+  }
+  return (order.partialReturns || []).reduce((sum, entry) => sum + Math.max(0, entry.lateReturnCharge || 0), 0);
 }
 
 /** Create order — status starts as 'active', gear counts auto-update */
@@ -566,7 +620,9 @@ type OrderEditInput = Pick<Order,
   | 'eventType'
   | 'eventDetails'
   | 'startDate'
+  | 'startTime'
   | 'endDate'
+  | 'endTime'
   | 'notes'
   | 'discountAmount'
   | 'rentalHoursPerPeriod'
@@ -673,6 +729,8 @@ export function markItemsPartiallyReturned(
   returnedItems: Array<{ gearId: string; quantity: number }>,
   note: string,
   recordMissingItems = false,
+  lateReturnCharge = 0,
+  lateHours = 0,
 ): Order | null {
   return withBusinessStateBatch(() => {
     const all = getOrders();
@@ -691,8 +749,14 @@ export function markItemsPartiallyReturned(
       validItems.length !== returnedItems.length
       || (!validItems.length && !recordMissingItems)
       || !note.trim()
+      || !Number.isFinite(lateReturnCharge)
+      || lateReturnCharge < 0
+      || !Number.isFinite(lateHours)
+      || lateHours < 0
+      || (lateReturnCharge > 0 && validItems.length === 0)
     ) return null;
 
+    const previousLateReturnFees = getLateReturnFees(order);
     const updatedReturned = { ...existingReturned };
     const gearItems: OrderItem[] = validItems.map(item => {
       updatedReturned[item.gearId] = (updatedReturned[item.gearId] || 0) + item.quantity;
@@ -711,7 +775,15 @@ export function markItemsPartiallyReturned(
         returnedAt: new Date().toISOString(),
         items: gearItems,
         note: note.trim(),
+        ...(lateReturnCharge > 0 ? { lateReturnCharge, lateHours } : {}),
       }];
+    }
+    if (lateReturnCharge > 0) {
+      const amountPaid = getOrderAmountPaid(order);
+      order.lateReturnFees = previousLateReturnFees + lateReturnCharge;
+      order.totalAmount += lateReturnCharge;
+      order.amountPaid = amountPaid;
+      order.paymentStatus = amountPaid >= order.totalAmount ? 'paid' : amountPaid > 0 ? 'partial' : 'pending';
     }
     order.notes = [order.notes, `Return update: ${note.trim()}`].filter(Boolean).join('\n');
     order.status = outstanding ? 'partially_returned' : 'returned_pending_payment';

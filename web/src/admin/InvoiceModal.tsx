@@ -1,6 +1,6 @@
 import React from 'react';
 import { businessInfo } from '../assetsConfig';
-import { calculateOrderTotal, getOrderAmountPaid, getOrderBalance, Order } from '../store/dataStore';
+import { calculateOrderTotal, getLateReturnFees, getOrderAmountPaid, getOrderBalance, Order } from '../store/dataStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface InvoiceModalProps {
@@ -12,6 +12,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
   useBodyScrollLock(true);
   const subtotal = calculateOrderTotal(order.items, order.days);
   const discount = order.discountAmount || 0;
+  const lateReturnFees = getLateReturnFees(order);
   const invoiceDate = order.settledAt || order.createdAt;
   const isPaid = order.paymentStatus === 'paid';
   const isPartial = order.paymentStatus === 'partial';
@@ -124,6 +125,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
                       <td className="px-3 py-4 text-right font-semibold text-gray-900">{item.includedAddon ? 'Included' : `₹${(item.dailyRate * item.quantity * order.days).toLocaleString('en-IN')}`}</td>
                     </tr>
                   ))}
+                  {lateReturnFees > 0 && (
+                    <tr className="border-b border-gray-200">
+                      <td colSpan={4} className="px-3 py-4 font-medium text-gray-900">Late return charge</td>
+                      <td className="px-3 py-4 text-right font-semibold text-gray-900">₹{lateReturnFees.toLocaleString('en-IN')}</td>
+                    </tr>
+                  )}
                 </tbody>
                 </table>
               </div>
@@ -136,6 +143,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
               <div className="w-full max-w-xs space-y-2 text-sm">
                 <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>₹{subtotal.toLocaleString('en-IN')}</span></div>
                 {discount > 0 && <div className="flex justify-between text-green-700"><span>Discount</span><span>− ₹{discount.toLocaleString('en-IN')}</span></div>}
+                {lateReturnFees > 0 && <div className="flex justify-between text-orange-800"><span>Late return charges</span><span>+ ₹{lateReturnFees.toLocaleString('en-IN')}</span></div>}
                 <div className="flex justify-between border-t border-gray-300 pt-3 text-lg font-bold text-gray-950">
                   <span>Invoice total</span><span>₹{order.totalAmount.toLocaleString('en-IN')}</span>
                 </div>

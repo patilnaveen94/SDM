@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { getGearInventoryBreakdown, getOrderBalance, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
+import { getGearInventoryBreakdown, getLateReturnFees, getOrderBalance, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
 import { AdminIcon } from './AdminIcon';
 import { AdminPageHeading } from './AdminPageHeading';
 
@@ -21,6 +21,7 @@ interface ReturnActivity {
   activity: string;
   items: string;
   note: string;
+  lateReturnCharge: number;
 }
 
 function localDateString(date: Date): string {
@@ -94,8 +95,11 @@ export const ReportsPage: React.FC = () => {
       .map(payment => ({ order, payment }));
   });
   const collectedAmount = collections.reduce((sum, entry) => sum + entry.payment.amount, 0);
-  const estimatedCollection = periodOrders.reduce((sum, order) => sum + order.totalAmount, 0);
+  const estimatedCollection = periodOrders.reduce((sum, order) => sum + order.totalAmount - getLateReturnFees(order), 0);
   const totalDiscount = periodOrders.reduce((sum, order) => sum + (order.discountAmount || 0), 0);
+  const periodLateReturnFees = allOrders.reduce((sum, order) => sum + (order.partialReturns || [])
+    .filter(entry => entry.returnedAt.slice(0, 10) >= startDate && entry.returnedAt.slice(0, 10) <= endDate)
+    .reduce((entrySum, entry) => entrySum + (entry.lateReturnCharge || 0), 0), 0);
   const pendingOrders = allOrders.filter(order => order.paymentStatus !== 'paid');
   const pendingCollection = pendingOrders.reduce((sum, order) => sum + getOrderBalance(order), 0);
   const returnActivity: ReturnActivity[] = allOrders.flatMap(order => [
@@ -108,6 +112,7 @@ export const ReportsPage: React.FC = () => {
         activity: 'Items received',
         items: entry.items.map(item => `${item.gearName} x${item.quantity}`).join('; '),
         note: entry.note,
+        lateReturnCharge: entry.lateReturnCharge || 0,
       })),
     ...((order.missingItems?.length && order.returnedAt && order.returnedAt.slice(0, 10) >= startDate && order.returnedAt.slice(0, 10) <= endDate)
       ? [{
@@ -117,6 +122,7 @@ export const ReportsPage: React.FC = () => {
         activity: 'Closed with missing items',
         items: order.missingItems.map(item => `${item.gearName} x${item.quantity}`).join('; '),
         note: order.missingNote || '',
+        lateReturnCharge: 0,
       }]
       : []),
   ]).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
@@ -193,7 +199,7 @@ export const ReportsPage: React.FC = () => {
       ...inventory.map(item => [item.gear.name, item.gear.totalStock, item.available, item.out, item.blocked, item.missing]),
       [],
       ['Orders created in period'],
-      ['Order ID', 'Created', 'Customer', 'Phone', 'Type', 'Items', 'Period count', 'Subtotal (INR)', 'Discount (INR)', 'Total (INR)', 'Payment status', 'Order status', 'Returned items', 'Missing items', 'Return notes'],
+      ['Order ID', 'Created', 'Customer', 'Phone', 'Type', 'Items', 'Hire start', 'Return due', 'Period count', 'Subtotal (INR)', 'Discount (INR)', 'Late return fees (INR)', 'Net total (INR)', 'Outstanding balance (INR)', 'Payment status', 'Order status', 'Returned items', 'Missing items', 'Return notes'],
       ...periodOrders.map(order => [
         order.id,
         order.createdAt,
@@ -201,9 +207,13 @@ export const ReportsPage: React.FC = () => {
         order.customerPhone,
         order.type,
         order.items.map(item => `${item.gearName} x${item.quantity}`).join('; '),
+        `${order.startDate}${order.startTime ? ` ${order.startTime}` : ''}`,
+        `${order.endDate}${order.endTime ? ` ${order.endTime}` : ''}`,
         order.days,
-        order.totalAmount + (order.discountAmount || 0),
+        order.totalAmount + (order.discountAmount || 0) - getLateReturnFees(order),
         order.discountAmount || 0,
+        getLateReturnFees(order),
+        order.totalAmount,
         getOrderBalance(order),
         order.paymentStatus,
         getStatusLabel(order),
@@ -217,22 +227,23 @@ export const ReportsPage: React.FC = () => {
       ...collections.map(({ order, payment }) => [order.id, payment.paidAt, order.customerName, payment.amount]),
       [],
       ['Currently pending collection - all unpaid orders'],
-      ['Order ID', 'Created', 'Customer', 'Phone', 'Items', 'Amount due (INR)', 'Order status', 'Missing items', 'Return notes'],
+      ['Order ID', 'Created', 'Customer', 'Phone', 'Items', 'Late return fees (INR)', 'Amount due (INR)', 'Order status', 'Missing items', 'Return notes'],
       ...pendingOrders.map(order => [
         order.id,
         order.createdAt,
         order.customerName,
         order.customerPhone,
         order.items.map(item => `${item.gearName} x${item.quantity}`).join('; '),
-        order.totalAmount,
+        getLateReturnFees(order),
+        getOrderBalance(order),
         getStatusLabel(order),
         (order.missingItems || []).map(item => `${item.gearName} x${item.quantity}`).join('; '),
         [order.missingNote, ...(order.partialReturns || []).map(entry => entry.note)].filter(Boolean).join(' | ') || order.notes || '',
       ]),
       [],
       ['Return and missing-item activity in selected period'],
-      ['Recorded at', 'Activity', 'Order ID', 'Customer', 'Items', 'Note'],
-      ...returnActivity.map(entry => [entry.recordedAt, entry.activity, entry.orderId, entry.customerName, entry.items, entry.note]),
+      ['Recorded at', 'Activity', 'Order ID', 'Customer', 'Items', 'Late return fee (INR)', 'Note'],
+      ...returnActivity.map(entry => [entry.recordedAt, entry.activity, entry.orderId, entry.customerName, entry.items, entry.lateReturnCharge, entry.note]),
     ];
     downloadCsv(`sdm-audit-report-${startDate}-to-${endDate}.csv`, rows);
   };
@@ -241,6 +252,7 @@ export const ReportsPage: React.FC = () => {
     { label: 'Estimated collection', value: formatCurrency(estimatedCollection), description: 'Total net value of orders created in period', color: 'text-blue-300' },
     { label: 'Payments collected', value: formatCurrency(collectedAmount), description: 'Payments received in period', color: 'text-green-400' },
     { label: 'Total discounts given', value: formatCurrency(totalDiscount), description: 'Discounts on orders created in period', color: 'text-purple-300' },
+    { label: 'Late return fees', value: formatCurrency(periodLateReturnFees), description: 'Fees approved on returns recorded in period', color: 'text-orange-300' },
     { label: 'Pending collection', value: formatCurrency(pendingCollection), description: `${pendingOrders.length} unpaid order(s), across all dates`, color: 'text-amber-300' },
   ];
 
@@ -271,7 +283,7 @@ export const ReportsPage: React.FC = () => {
         <p className="col-span-2 text-xs leading-5 text-gray-500 sm:basis-full">Order totals and discounts use order creation date. Payments collected use payment date. Pending collection includes all unpaid orders.</p>
       </div>
 
-      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {statCards.map(card => (
           <article key={card.label} className="rounded-2xl border border-white/5 bg-white/[0.03] p-5">
             <p className="text-xs text-gray-500">{card.label}</p>
@@ -377,17 +389,18 @@ export const ReportsPage: React.FC = () => {
           <p className="py-8 text-center text-sm text-gray-500">No orders were created in this period.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-xs">
+            <table className="w-full min-w-[880px] text-left text-xs">
               <thead className="text-[10px] uppercase tracking-wider text-gray-500">
-                <tr><th className="pb-3">Order / customer</th><th className="pb-3">Items</th><th className="pb-3 text-right">Subtotal</th><th className="pb-3 text-right">Discount</th><th className="pb-3 text-right">Net total</th><th className="pb-3 text-right">Payment</th></tr>
+                <tr><th className="pb-3">Order / customer</th><th className="pb-3">Items</th><th className="pb-3 text-right">Subtotal</th><th className="pb-3 text-right">Discount</th><th className="pb-3 text-right">Late fees</th><th className="pb-3 text-right">Net total</th><th className="pb-3 text-right">Payment</th></tr>
               </thead>
               <tbody>
                 {periodOrders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(order => (
                   <tr key={order.id} className="border-t border-white/5 text-gray-300">
                     <td className="py-3"><p className="font-medium text-white">{order.customerName}</p><p className="mt-1 text-gray-600">{order.id} · {order.createdAt.slice(0, 10)}</p></td>
-                    <td className="py-3">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}<p className="mt-1 text-gray-600">{order.days} period(s) · {getStatusLabel(order)}</p>{order.missingItems?.map(item => <p key={item.gearId} className="mt-1 text-red-300">Missing: {item.gearName} ×{item.quantity}</p>)}{order.missingNote && <p className="mt-1 text-red-300">Closeout note: {order.missingNote}</p>}{order.partialReturns?.map((entry, index) => <p key={`${entry.returnedAt}-${index}`} className="mt-1 text-orange-300">Return note: {entry.note}</p>)}</td>
-                    <td className="py-3 text-right">{formatCurrency(order.totalAmount + (order.discountAmount || 0))}</td>
+                    <td className="py-3">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}<p className="mt-1 text-gray-600">{order.startDate}{order.startTime ? ` ${order.startTime}` : ''} – {order.endDate}{order.endTime ? ` ${order.endTime}` : ''} · {order.days} period(s) · {getStatusLabel(order)}</p>{order.missingItems?.map(item => <p key={item.gearId} className="mt-1 text-red-300">Missing: {item.gearName} ×{item.quantity}</p>)}{order.missingNote && <p className="mt-1 text-red-300">Closeout note: {order.missingNote}</p>}{order.partialReturns?.map((entry, index) => <p key={`${entry.returnedAt}-${index}`} className="mt-1 text-orange-300">Return note: {entry.note}</p>)}</td>
+                    <td className="py-3 text-right">{formatCurrency(order.totalAmount + (order.discountAmount || 0) - getLateReturnFees(order))}</td>
                     <td className="py-3 text-right">{formatCurrency(order.discountAmount || 0)}</td>
+                    <td className="py-3 text-right">{formatCurrency(getLateReturnFees(order))}</td>
                     <td className="py-3 text-right font-semibold text-white">{formatCurrency(order.totalAmount)}</td>
                     <td className="py-3 text-right">
                       {order.paymentStatus === 'paid' ? 'Paid' : order.paymentStatus === 'partial' ? `Partial · ${formatCurrency(getOrderBalance(order))} due` : `Pending · ${formatCurrency(getOrderBalance(order))} due`}
@@ -408,7 +421,7 @@ export const ReportsPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-left text-xs">
               <thead className="text-[10px] uppercase tracking-wider text-gray-500">
-                <tr><th className="pb-3">Recorded</th><th className="pb-3">Activity</th><th className="pb-3">Order / customer</th><th className="pb-3">Items</th><th className="pb-3">Note</th></tr>
+                <tr><th className="pb-3">Recorded</th><th className="pb-3">Activity</th><th className="pb-3">Order / customer</th><th className="pb-3">Items</th><th className="pb-3 text-right">Late fee</th><th className="pb-3">Note</th></tr>
               </thead>
               <tbody>
                 {returnActivity.map((entry, index) => (
@@ -417,6 +430,7 @@ export const ReportsPage: React.FC = () => {
                     <td className={entry.activity === 'Closed with missing items' ? 'py-3 text-red-300' : 'py-3 text-orange-300'}>{entry.activity}</td>
                     <td className="py-3"><p className="text-white">{entry.customerName}</p><p className="text-gray-600">{entry.orderId}</p></td>
                     <td className="py-3">{entry.items}</td>
+                    <td className="py-3 text-right">{entry.lateReturnCharge ? formatCurrency(entry.lateReturnCharge) : '—'}</td>
                     <td className="py-3">{entry.note || '—'}</td>
                   </tr>
                 ))}
@@ -427,7 +441,7 @@ export const ReportsPage: React.FC = () => {
       </section>
 
       <p className="mt-4 text-[10px] text-gray-600">
-        Estimated collection represents net booked order value, not a guarantee of payment. Payments collected are based on recorded settlement dates. Inquiry outcomes are grouped by their original received date.
+        Estimated collection represents net booked order value, not a guarantee of payment. Late return fees are grouped by the return date. Payments collected are based on recorded settlement dates. Inquiry outcomes are grouped by their original received date.
       </p>
     </div>
   );

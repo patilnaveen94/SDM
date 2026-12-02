@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
 import { Hero } from '../components/Hero';
 import { Navbar } from '../components/Navbar';
 import { BookingEngine } from '../components/BookingEngine';
@@ -11,16 +12,18 @@ import { Testimonials } from '../components/Testimonials';
 
 export const PublicSite: React.FC = () => {
   return (
-    <div className="public-site-shell min-h-screen bg-obsidian text-white font-body">
-      <Navbar />
-      <Hero />
-      <About />
-      <Testimonials />
-      <BookingEngine />
-      <Academy />
-      <Partners />
-      <Footer />
-      <AnnouncementPopup />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="public-site-shell min-h-screen bg-obsidian text-white font-body">
+        <Navbar />
+        <Hero />
+        <About />
+        <Testimonials />
+        <BookingEngine />
+        <Academy />
+        <Partners />
+        <Footer />
+        <AnnouncementPopup />
+      </div>
+    </MotionConfig>
   );
 };

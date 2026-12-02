@@ -3,6 +3,7 @@ import { getGearInventory, getGearInventoryBreakdown, getOrders, addGearItem, up
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { GearImageGallery } from '../components/GearImageGallery';
 import { AdminIcon } from './AdminIcon';
 
 const emptyForm: Omit<GearItem, 'id'> = {
@@ -207,7 +208,6 @@ export const GearPage: React.FC = () => {
   const selectedGearImages = selectedGear?.images?.length
     ? selectedGear.images
     : (selectedGear?.image ? [selectedGear.image] : []);
-  const selectedGearImage = selectedGearImages[selectedGearImageIndex];
 
   const inputCls = "w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:border-gold focus:outline-none transition-colors placeholder-gray-500";
 
@@ -474,35 +474,27 @@ export const GearPage: React.FC = () => {
             aria-labelledby="gear-detail-title"
             className="gear-detail-dialog mobile-dialog-panel relative my-0 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 shadow-2xl shadow-cyan-950/30"
           >
-            <div data-theme-contrast className="relative h-40 shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 sm:h-56">
-              {selectedGearImage ? (
-                <img src={selectedGearImage} alt={`${selectedGear.name} angle ${selectedGearImageIndex + 1}`} className="absolute inset-0 h-full w-full bg-black/10 p-1 object-contain" />
-              ) : (
-                <div className="absolute inset-0 grid place-items-center text-7xl">{CATEGORIES.find(category => category.value === selectedGear.category)?.emoji || '🎥'}</div>
-              )}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
-              <ModalCloseButton label="Close gear details" onClick={() => setSelectedGearId(null)} className="absolute right-3 top-3 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur" />
-              <div className="absolute bottom-4 left-5 right-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">{selectedGear.brand || 'Unbranded'} · {CATEGORIES.find(category => category.value === selectedGear.category)?.label || selectedGear.category}</p>
-                <h2 id="gear-detail-title" className="modal-title mt-1 text-2xl font-bold sm:text-3xl">{selectedGear.name}</h2>
-              </div>
+            <div data-theme-contrast className="shrink-0">
+              <GearImageGallery
+                images={selectedGearImages}
+                currentIndex={selectedGearImageIndex}
+                label={selectedGear.name}
+                onChange={setSelectedGearImageIndex}
+                stageClassName="h-48 sm:h-64"
+                activeThumbnailClassName="border-cyan-300"
+                fallback={<div className="absolute inset-0 grid place-items-center text-7xl">{CATEGORIES.find(category => category.value === selectedGear.category)?.emoji || '🎥'}</div>}
+                stageOverlay={(
+                  <>
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
+                    <ModalCloseButton label="Close gear details" onClick={() => setSelectedGearId(null)} className="absolute right-3 top-3 z-20 h-11 w-11 ring-4 ring-black/30 backdrop-blur" />
+                    <div className="pointer-events-none absolute bottom-4 left-5 right-16 z-10">
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">{selectedGear.brand || 'Unbranded'} · {CATEGORIES.find(category => category.value === selectedGear.category)?.label || selectedGear.category}</p>
+                      <h2 id="gear-detail-title" className="modal-title mt-1 text-2xl font-bold sm:text-3xl">{selectedGear.name}</h2>
+                    </div>
+                  </>
+                )}
+              />
             </div>
-            {selectedGearImages.length > 1 && (
-              <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-white/10 bg-black/20 px-4 py-3">
-                {selectedGearImages.map((image, imageIndex) => (
-                  <button
-                    key={`${image}-${imageIndex}`}
-                    type="button"
-                    onClick={() => setSelectedGearImageIndex(imageIndex)}
-                    aria-label={`Show ${selectedGear.name} angle ${imageIndex + 1}`}
-                    aria-pressed={imageIndex === selectedGearImageIndex}
-                    className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition ${imageIndex === selectedGearImageIndex ? 'border-cyan-300' : 'border-white/10 opacity-70 hover:opacity-100'}`}
-                  >
-                    <img src={image} alt="" className="h-full w-full bg-black/20 p-0.5 object-contain" />
-                  </button>
-                ))}
-              </div>
-            )}
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${selectedGear.available ? 'bg-emerald-400/10 text-emerald-200' : 'bg-rose-400/10 text-rose-200'}`}>{selectedGear.available ? '✓ Listed for rent' : '⏸ Unavailable'}</span>

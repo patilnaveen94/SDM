@@ -1,9 +1,11 @@
-import React, { useState, useRef } from 'react';
-import { AnimatePresence, motion, useInView } from 'framer-motion';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
 import { businessInfo, eventPackages, EventPackage } from '../assetsConfig';
 import { submitPublicQuoteRequest, calculateDays, getGearInventory as getAdminGear } from '../store/dataStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from './ModalCloseButton';
+import { GearImageGallery } from './GearImageGallery';
 
 type TabKey = 'events' | 'rental';
 
@@ -71,6 +73,7 @@ interface CartItem {
 }
 
 export const BookingEngine: React.FC = () => {
+  const shouldReduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<TabKey>('rental');
   const [eventGroup, setEventGroup] = useState<EventGroup>('all');
   const [rentalTier, setRentalTier] = useState<RentalTier>('all');
@@ -87,7 +90,9 @@ export const BookingEngine: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [rentalSubmitted, setRentalSubmitted] = useState(false);
   const [selectedGearImages, setSelectedGearImages] = useState<Record<string, number>>({});
-  useBodyScrollLock(isCartOpen);
+  const [selectedGearDetailId, setSelectedGearDetailId] = useState<string | null>(null);
+  const [selectedGearDetailImageIndex, setSelectedGearDetailImageIndex] = useState(0);
+  useBodyScrollLock(isCartOpen || Boolean(selectedGearDetailId));
 
   const sectionRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(sectionRef, { once: true, margin: '-10%' });
@@ -102,10 +107,30 @@ export const BookingEngine: React.FC = () => {
     category: g.category,
     image: g.image,
     images: g.images?.length ? g.images : (g.image ? [g.image] : []),
+    description: g.description,
+    specs: g.specs,
     available: g.available && (g.totalStock - g.currentlyRented) > 0,
     availableQuantity: Math.max(0, g.totalStock - g.currentlyRented),
     rentalTier: g.rentalTier,
   }));
+  const selectedGearDetail = selectedGearDetailId
+    ? mergedGear.find(gear => gear.id === selectedGearDetailId) || null
+    : null;
+
+  useEffect(() => {
+    if (!selectedGearDetail) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedGearDetailId(null);
+      } else if (event.key === 'ArrowLeft' && selectedGearDetail.images.length > 1) {
+        setSelectedGearDetailImageIndex(index => (index - 1 + selectedGearDetail.images.length) % selectedGearDetail.images.length);
+      } else if (event.key === 'ArrowRight' && selectedGearDetail.images.length > 1) {
+        setSelectedGearDetailImageIndex(index => (index + 1) % selectedGearDetail.images.length);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedGearDetailId, selectedGearDetail?.images.length]);
 
   const filteredGear = rentalTier === 'all'
     ? mergedGear
@@ -158,6 +183,10 @@ export const BookingEngine: React.FC = () => {
     if (!cart.find(c => c.id === item.id)) {
       setCart(prev => [...prev, { ...item, quantity: 1 }]);
     }
+  };
+  const openGearDetails = (item: typeof mergedGear[0]) => {
+    setSelectedGearDetailImageIndex(selectedGearImages[item.id] || 0);
+    setSelectedGearDetailId(item.id);
   };
   const removeFromCart = (id: string) => setCart(prev => prev.filter(c => c.id !== id));
   const updateCartQuantity = (id: string, quantity: number) => {
@@ -460,20 +489,30 @@ export const BookingEngine: React.FC = () => {
                   return (
                     <motion.div
                       key={gear.id}
-                      initial={{ opacity: 0, y: 20 }}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.06 }}
-                      className="light-feature-card group overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03] transition-all duration-300 hover:-translate-y-1 hover:border-gold/20"
+                      transition={{ duration: shouldReduceMotion ? 0 : 0.5, delay: shouldReduceMotion ? 0 : i * 0.06 }}
+                      whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+                      className="light-feature-card group overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03] transition-all duration-300 hover:border-gold/20"
                     >
-                      <div className="relative h-28 overflow-hidden min-[420px]:h-36 sm:h-44">
-                        {(gear.images[selectedGearImages[gear.id] || 0] || gear.image) ? (
-                          <img src={gear.images[selectedGearImages[gear.id] || 0] || gear.image} alt={`${gear.name} angle ${(selectedGearImages[gear.id] || 0) + 1}`} loading="lazy" className="h-full w-full bg-black/10 p-2 object-contain" />
-                        ) : (
-                          <div className="w-full h-full bg-white/5 flex items-center justify-center text-4xl">🎥</div>
-                        )}
-                        <span className="absolute left-2 top-2 max-w-[52%] truncate rounded-lg bg-obsidian/70 px-1.5 py-1 text-[8px] font-bold uppercase tracking-wider text-gold backdrop-blur-sm sm:left-3 sm:top-3 sm:px-2.5 sm:text-[10px]">{gear.category}</span>
-                        <span className="absolute right-2 top-2 rounded-lg bg-obsidian/70 px-1.5 py-1 text-[8px] text-gray-300 backdrop-blur-sm sm:right-3 sm:top-3 sm:px-2.5 sm:text-[10px]">{tierLabel}</span>
-                        {!gear.available && <div className="absolute inset-0 bg-obsidian/70 flex items-center justify-center"><span className="text-red-400 text-xs font-bold">Unavailable</span></div>}
+                      <div className="relative h-28 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 min-[420px]:h-36 sm:h-44">
+                        <button
+                          type="button"
+                          onClick={() => openGearDetails(gear)}
+                          aria-haspopup="dialog"
+                          aria-label={`View photos and details for ${gear.name}`}
+                          className="absolute inset-0 z-0 flex h-full w-full items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
+                        >
+                          {(gear.images[selectedGearImages[gear.id] || 0] || gear.image) ? (
+                            <img src={gear.images[selectedGearImages[gear.id] || 0] || gear.image} alt="" loading="lazy" className="h-full w-full bg-black/10 p-2 object-contain" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-white/5 text-4xl">🎥</div>
+                          )}
+                        </button>
+                        <span className="pointer-events-none absolute left-2 top-2 z-10 max-w-[52%] truncate rounded-lg bg-obsidian/70 px-1.5 py-1 text-[8px] font-bold uppercase tracking-wider text-gold backdrop-blur-sm sm:left-3 sm:top-3 sm:px-2.5 sm:text-[10px]">{gear.category}</span>
+                        <span className="pointer-events-none absolute right-2 top-2 z-10 rounded-lg bg-obsidian/70 px-1.5 py-1 text-[8px] text-gray-300 backdrop-blur-sm sm:right-3 sm:top-3 sm:px-2.5 sm:text-[10px]">{tierLabel}</span>
+                        {gear.images.length > 1 && <span className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-full bg-obsidian/75 px-2 py-1 text-[8px] font-medium text-white backdrop-blur-sm">View photos</span>}
+                        {!gear.available && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-obsidian/70"><span className="text-xs font-bold text-red-400">Unavailable</span></div>}
                       </div>
                       {gear.images.length > 1 && (
                         <div className="flex gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] p-2" aria-label={`${gear.name} image angles`}>
@@ -493,7 +532,14 @@ export const BookingEngine: React.FC = () => {
                       )}
                       <div className="p-3 sm:p-4">
                         <p className="truncate text-[9px] uppercase tracking-wider text-gray-500 sm:text-[10px]">{gear.brand}</p>
-                        <h4 className="mt-1 line-clamp-2 min-h-10 text-xs font-semibold leading-5 text-white sm:text-sm">{gear.name}</h4>
+                        <button
+                          type="button"
+                          onClick={() => openGearDetails(gear)}
+                          aria-haspopup="dialog"
+                          className="mt-1 line-clamp-2 min-h-10 text-left text-xs font-semibold leading-5 text-white hover:text-gold focus:outline-none focus-visible:text-gold sm:text-sm"
+                        >
+                          {gear.name}
+                        </button>
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3 sm:mt-4">
                           <span className="text-xs font-bold text-gold sm:text-sm">₹{gear.dailyRate.toLocaleString()}<span className="text-[9px] font-normal text-gray-500 sm:text-[10px]">/day</span></span>
                           <button
@@ -514,6 +560,103 @@ export const BookingEngine: React.FC = () => {
           </motion.div>
         )}
       </div>
+
+      {selectedGearDetail && createPortal(
+          <motion.div
+            className="mobile-dialog-backdrop fixed inset-0 z-[100] flex items-end justify-center overflow-hidden overscroll-none bg-obsidian/85 p-2 backdrop-blur-sm sm:items-center sm:p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            onClick={() => setSelectedGearDetailId(null)}
+          >
+            <motion.section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="gear-detail-name"
+              initial={{ opacity: 0, y: 36, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+              className="mobile-dialog-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)]"
+              onClick={event => event.stopPropagation()}
+            >
+              <header className="flex shrink-0 items-start justify-between gap-4 border-b border-white/5 px-4 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <p className="truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-gold">{selectedGearDetail.brand} · {selectedGearDetail.category}</p>
+                  <h2 id="gear-detail-name" className="modal-title mt-1 truncate text-xl font-bold sm:text-2xl">{selectedGearDetail.name}</h2>
+                </div>
+                <ModalCloseButton label="Close gear details" onClick={() => setSelectedGearDetailId(null)} className="h-11 w-11 shrink-0" />
+              </header>
+
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <div className="mx-3 mt-3 overflow-hidden rounded-2xl border border-white/10 sm:mx-5 sm:mt-5">
+                  <GearImageGallery
+                    images={selectedGearDetail.images}
+                    currentIndex={selectedGearDetailImageIndex}
+                    label={selectedGearDetail.name}
+                    onChange={index => {
+                      setSelectedGearDetailImageIndex(index);
+                      setSelectedGearImages(current => ({ ...current, [selectedGearDetail.id]: index }));
+                    }}
+                    stageClassName="h-56 max-h-[28rem] md:h-[24rem]"
+                    activeThumbnailClassName="border-gold"
+                    fallback={<div className="absolute inset-0 grid place-items-center text-6xl">🎥</div>}
+                  />
+                </div>
+
+                <div className="p-4 sm:p-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${selectedGearDetail.available ? 'bg-emerald-400/10 text-emerald-200' : 'bg-rose-400/10 text-rose-200'}`}>
+                      {selectedGearDetail.available ? `Available · ${selectedGearDetail.availableQuantity} unit(s)` : 'Currently unavailable'}
+                    </span>
+                    {selectedGearDetail.rentalTier && (
+                      <span className="rounded-full bg-violet-400/10 px-3 py-1 text-[10px] font-semibold text-violet-200">
+                        {selectedGearDetail.rentalTier === 'hobbyist' ? 'Casual hire' : 'Professional'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-4 text-2xl font-bold text-gold">₹{selectedGearDetail.dailyRate.toLocaleString('en-IN')} <span className="text-sm font-medium text-gray-500">/ day / item</span></p>
+                  {selectedGearDetail.description && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-gray-300">{selectedGearDetail.description}</p>}
+                  {selectedGearDetail.specs.length > 0 && (
+                    <div className="mt-5">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Specifications</h3>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {selectedGearDetail.specs.map(spec => (
+                          <span key={spec} className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-gray-300">{spec}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <p className="mt-5 text-xs leading-5 text-gray-500">Swipe the image or use the arrows and thumbnails to see every angle.</p>
+                </div>
+              </div>
+
+              <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-white/10 bg-dark-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+                <span className="text-[10px] text-gray-500">Final availability is confirmed by our team.</span>
+                <button
+                  type="button"
+                  disabled={!selectedGearDetail.available && !cart.some(item => item.id === selectedGearDetail.id)}
+                  onClick={() => {
+                    if (cart.some(item => item.id === selectedGearDetail.id)) {
+                      removeFromCart(selectedGearDetail.id);
+                    } else {
+                      addToCart(selectedGearDetail);
+                    }
+                    setSelectedGearDetailId(null);
+                  }}
+                  className={`min-h-11 shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold transition sm:px-5 sm:text-sm ${
+                    cart.some(item => item.id === selectedGearDetail.id)
+                      ? 'border border-red-400/20 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                      : selectedGearDetail.available
+                        ? 'bg-gold text-obsidian hover:bg-gold-light'
+                        : 'cursor-not-allowed bg-white/5 text-gray-600'
+                  }`}
+                >
+                  {cart.some(item => item.id === selectedGearDetail.id) ? 'Remove from enquiry' : selectedGearDetail.available ? 'Add to enquiry' : 'Unavailable'}
+                </button>
+              </footer>
+            </motion.section>
+          </motion.div>,
+          document.body,
+        )}
 
       <AnimatePresence>
         {cartItemCount > 0 && !isCartOpen && (

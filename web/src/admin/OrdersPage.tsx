@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   getOrders, getGearInventory, getOutstandingOrderItems, createOrder, updateOrder, deleteOrder, isOrderEditable, markItemsPartiallyReturned, settleOrder,
-  Order, OrderItem, GearItem, QuoteRequest, calculateDays, calculateOrderTotal, getOrderAmountPaid, markQuoteRequestConverted,
+  Order, OrderItem, GearItem, QuoteRequest, calculateDays, calculateEndDateTime, calculateOrderDays, calculateLateReturnCharge, getOrderReturnDeadline, isOrderReturnOverdue, calculateOrderTotal, getOrderAmountPaid, markQuoteRequestConverted,
   searchCustomersByName, saveCustomerProfile, CustomerProfile,
 } from '../store/dataStore';
 import { InvoiceModal } from './InvoiceModal';
@@ -10,6 +10,20 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { AdminIcon } from './AdminIcon';
 import { AdminPageHeading } from './AdminPageHeading';
+
+const DEFAULT_RENTAL_TIME = '10:00';
+
+function formatLateDuration(lateHours: number): string {
+  const totalMinutes = Math.floor(lateHours * 60);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  return [
+    days ? `${days} day${days === 1 ? '' : 's'}` : '',
+    hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '',
+    minutes ? `${minutes} min` : '',
+  ].filter(Boolean).join(' ') || 'less than a minute';
+}
 
 export const OrdersPage: React.FC = () => {
   const location = useLocation();
@@ -31,8 +45,9 @@ export const OrdersPage: React.FC = () => {
   const [customerPan, setCustomerPan] = useState('');
   const [orderType, setOrderType] = useState<'rental' | 'event_booking'>('rental');
   const [startDate, setStartDate] = useState('');
+  const [startTime, setStartTime] = useState(DEFAULT_RENTAL_TIME);
   const [endDate, setEndDate] = useState('');
-  const [rentalPeriods, setRentalPeriods] = useState(1);
+  const [endTime, setEndTime] = useState(DEFAULT_RENTAL_TIME);
   const [gearSearch, setGearSearch] = useState('');
   const [quoteRequestId, setQuoteRequestId] = useState<string | null>(null);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -47,6 +62,13 @@ export const OrdersPage: React.FC = () => {
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
   const [returnNote, setReturnNote] = useState('');
   const [returnError, setReturnError] = useState('');
+  const [pendingLateReturn, setPendingLateReturn] = useState<{
+    returnedItems: Array<{ gearId: string; quantity: number }>;
+    note: string;
+    recordMissingItems: boolean;
+    lateHours: number;
+    lateCharge: number;
+  } | null>(null);
 
   // ─── Customer Autocomplete State ──────────────────────────────────────────
   const [nameSuggestions, setNameSuggestions] = useState<CustomerProfile[]>([]);
@@ -59,16 +81,12 @@ export const OrdersPage: React.FC = () => {
   const [lastCreatedOrder, setLastCreatedOrder] = useState<Order | null>(null);
   useBodyScrollLock(showCreate || showSavePrompt || Boolean(invoiceOrder) || Boolean(returnOrder));
 
-  const orderEndDate = orderType === 'rental' && startDate
-    ? (() => {
-      const date = new Date(`${startDate}T00:00:00Z`);
-      date.setUTCDate(date.getUTCDate() + rentalPeriods);
-      return date.toISOString().slice(0, 10);
-    })()
-    : endDate;
   const days = orderType === 'rental'
-    ? rentalPeriods
+    ? startDate && endDate && startTime && endTime
+      ? calculateOrderDays({ startDate, endDate, startTime, endTime, rentalHoursPerPeriod: 24 })
+      : 0
     : startDate && endDate ? calculateDays(startDate, endDate) : 0;
+  const orderEndDate = endDate;
   const calculatedTotal = calculateOrderTotal(selectedItems, days);
   const appliedDiscount = Math.min(Math.max(0, discountAmount), calculatedTotal);
   const orderTotal = calculatedTotal - appliedDiscount;
@@ -93,13 +111,16 @@ export const OrdersPage: React.FC = () => {
     const isRentalEnquiry = quote.requestType === 'rental';
     setOrderType(isRentalEnquiry ? 'rental' : 'event_booking');
     setSelectedItems(isRentalEnquiry ? quote.rentalItems || [] : []);
-    if (isRentalEnquiry) {
-      setRentalPeriods(calculateDays(quote.requestedDate, quote.requestedEndDate || quote.requestedDate));
-    }
+    setStartTime(DEFAULT_RENTAL_TIME);
+    setEndTime(DEFAULT_RENTAL_TIME);
     setEventType(quote.eventType);
     setNotes(quote.message);
     setStartDate(quote.requestedDate);
-    setEndDate(quote.requestedEndDate || quote.requestedDate);
+    setEndDate(isRentalEnquiry
+      ? quote.requestedEndDate && quote.requestedEndDate > quote.requestedDate
+        ? quote.requestedEndDate
+        : calculateEndDateTime(quote.requestedDate, DEFAULT_RENTAL_TIME, 24).endDate
+      : quote.requestedEndDate || quote.requestedDate);
     setGearSearch('');
     setQuoteRequestId(quote.id);
     setShowCreate(true);
@@ -186,9 +207,30 @@ export const OrdersPage: React.FC = () => {
   const resetForm = () => {
     setCustomerName(''); setCustomerPhone(''); setCustomerEmail('');
     setCustomerAadhaar(''); setCustomerPan('');
-    setStartDate(''); setEndDate(''); setRentalPeriods(1); setGearSearch('');
+    setStartDate(''); setStartTime(DEFAULT_RENTAL_TIME); setEndDate(''); setEndTime(DEFAULT_RENTAL_TIME); setGearSearch('');
     setSelectedItems([]); setEventType(''); setNotes(''); setDiscountAmount(0); setAmountPaid(0);
     setQuoteRequestId(null); setEditingOrderId(null); setOrderFormError('');
+  };
+
+  const handleStartDateChange = (value: string) => {
+    setStartDate(value);
+    if (orderType !== 'rental' || !value || (endDate && endDate > value)) return;
+    const defaultReturn = calculateEndDateTime(value, startTime, 24);
+    setEndDate(defaultReturn.endDate);
+    setEndTime(defaultReturn.endTime);
+  };
+
+  const handleStartTimeChange = (value: string) => {
+    const previousDefaultReturn = startDate ? calculateEndDateTime(startDate, startTime, 24) : null;
+    const returnMatchesDefault = previousDefaultReturn
+      && endDate === previousDefaultReturn.endDate
+      && endTime === previousDefaultReturn.endTime;
+    setStartTime(value);
+    if (orderType === 'rental' && returnMatchesDefault && startDate) {
+      const nextDefaultReturn = calculateEndDateTime(startDate, value, 24);
+      setEndDate(nextDefaultReturn.endDate);
+      setEndTime(nextDefaultReturn.endTime);
+    }
   };
 
   const closeCreate = () => {
@@ -205,8 +247,9 @@ export const OrdersPage: React.FC = () => {
     setCustomerPan(order.customerPan || '');
     setOrderType(order.type);
     setStartDate(order.startDate);
+    setStartTime(order.startTime || DEFAULT_RENTAL_TIME);
     setEndDate(order.endDate);
-    setRentalPeriods(Math.max(1, order.days));
+    setEndTime(order.endTime || order.startTime || DEFAULT_RENTAL_TIME);
     setGearSearch('');
     setQuoteRequestId(null);
     setEditingOrderId(order.id);
@@ -233,7 +276,22 @@ export const OrdersPage: React.FC = () => {
   };
 
   const handleSaveOrder = () => {
-    if (!customerName || !customerPhone || !startDate || !orderEndDate || selectedItems.length === 0) return;
+    if (!customerName.trim() || !customerPhone.trim() || !startDate || !orderEndDate || selectedItems.length === 0) {
+      setOrderFormError('Complete the customer details, hire dates, and gear selection.');
+      return;
+    }
+    if (orderType === 'rental') {
+      const hireDateTime = new Date(`${startDate}T${startTime}`);
+      const returnDateTime = new Date(`${orderEndDate}T${endTime}`);
+      if (!startTime || !endTime || !Number.isFinite(hireDateTime.getTime()) || !Number.isFinite(returnDateTime.getTime())) {
+        setOrderFormError('Enter both the hire time and return time.');
+        return;
+      }
+      if (returnDateTime <= hireDateTime) {
+        setOrderFormError('The return date and time must be after the hire date and time.');
+        return;
+      }
+    }
     setOrderFormError('');
     if (editingOrderId) {
       const updated = updateOrder(editingOrderId, {
@@ -245,7 +303,9 @@ export const OrdersPage: React.FC = () => {
         customerPan: customerPan || undefined,
         items: selectedItems,
         startDate,
+        startTime: orderType === 'rental' ? startTime : undefined,
         endDate: orderEndDate,
+        endTime: orderType === 'rental' ? endTime : undefined,
         eventType: orderType === 'event_booking' ? eventType : undefined,
         notes: notes || undefined,
         discountAmount: appliedDiscount,
@@ -269,7 +329,9 @@ export const OrdersPage: React.FC = () => {
       customerPan: customerPan || undefined,
       items: selectedItems,
       startDate,
+      startTime: orderType === 'rental' ? startTime : undefined,
       endDate: orderEndDate,
+      endTime: orderType === 'rental' ? endTime : undefined,
       eventType: orderType === 'event_booking' ? eventType : undefined,
       notes: notes || undefined,
       discountAmount: appliedDiscount,
@@ -288,7 +350,7 @@ export const OrdersPage: React.FC = () => {
           'Your gear rental order is approved.',
           `Order: ${order.id}`,
           `Gear: ${selectedItems.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}`,
-          `Rental dates: ${startDate} to ${orderEndDate}`,
+          `Rental dates: ${startDate} ${startTime} to ${orderEndDate} ${endTime}`,
           `Order total: ₹${order.totalAmount.toLocaleString('en-IN')}`,
           `Amount paid: ₹${(order.amountPaid || 0).toLocaleString('en-IN')}`,
           `Balance due: ₹${(order.totalAmount - (order.amountPaid || 0)).toLocaleString('en-IN')}`,
@@ -324,6 +386,7 @@ export const OrdersPage: React.FC = () => {
     setReturnQuantities(Object.fromEntries(getOutstandingOrderItems(order).map(item => [item.gearId, 0])));
     setReturnNote('');
     setReturnError('');
+    setPendingLateReturn(null);
   };
 
   useEffect(() => {
@@ -335,6 +398,31 @@ export const OrdersPage: React.FC = () => {
     }
     navigate(location.pathname, { replace: true, state: null });
   }, [location, navigate]);
+  const savePartialReturn = (
+    returnedItems: Array<{ gearId: string; quantity: number }>,
+    note: string,
+    recordMissingItems: boolean,
+    lateReturnCharge: number,
+    lateHours: number,
+  ) => {
+    if (!returnOrder) return;
+    const updated = markItemsPartiallyReturned(
+      returnOrder.id,
+      returnedItems,
+      note,
+      recordMissingItems,
+      lateReturnCharge,
+      lateHours,
+    );
+    if (!updated) {
+      setReturnError('Could not save this return. Check quantities and try again.');
+      return;
+    }
+    setPendingLateReturn(null);
+    setReturnOrder(null);
+    reload();
+  };
+
   const handlePartialReturn = (recordMissingItems = false) => {
     if (!returnOrder) return;
     const returnedItems = Object.entries(returnQuantities)
@@ -348,14 +436,32 @@ export const OrdersPage: React.FC = () => {
       setReturnError('Add a note about items returned or still missing.');
       return;
     }
-    const updated = markItemsPartiallyReturned(returnOrder.id, returnedItems, returnNote, recordMissingItems);
-    if (!updated) {
-      setReturnError('Could not save this return. Check quantities and try again.');
+    const lateCharge = calculateLateReturnCharge(returnOrder, returnedItems);
+    if (lateCharge.amount > 0) {
+      setPendingLateReturn({
+        returnedItems,
+        note: returnNote.trim(),
+        recordMissingItems,
+        lateHours: lateCharge.lateHours,
+        lateCharge: lateCharge.amount,
+      });
+      setReturnError('');
       return;
     }
-    setReturnOrder(null);
-    reload();
+    savePartialReturn(returnedItems, returnNote.trim(), recordMissingItems, 0, 0);
   };
+
+  const resolveLateReturn = (chargeLateFee: boolean) => {
+    if (!pendingLateReturn) return;
+    savePartialReturn(
+      pendingLateReturn.returnedItems,
+      pendingLateReturn.note,
+      pendingLateReturn.recordMissingItems,
+      chargeLateFee ? pendingLateReturn.lateCharge : 0,
+      chargeLateFee ? pendingLateReturn.lateHours : 0,
+    );
+  };
+
   const handleSettle = (id: string) => { settleOrder(id); reload(); };
 
   const statusConfig: Record<string, { bg: string; text: string; label: string }> = {
@@ -507,47 +613,49 @@ export const OrdersPage: React.FC = () => {
 
             {/* Hire Dates */}
             <div className="space-y-3 mb-6">
-              <h3 className="text-xs text-gold uppercase tracking-wider font-bold">Hire Dates</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <h3 className="text-xs text-gold uppercase tracking-wider font-bold">{orderType === 'rental' ? 'Hire & Return Schedule' : 'Event Dates'}</h3>
+              <div className={`grid grid-cols-1 gap-3 ${orderType === 'rental' ? 'sm:grid-cols-2' : 'sm:grid-cols-2'}`}>
                 <div>
-                  <label className="text-[10px] text-gray-500 mb-1 block">Start Date *</label>
-                  <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputCls} />
+                  <label htmlFor="order-start-date" className="mb-1 block text-[10px] text-gray-500">{orderType === 'rental' ? 'Hire date *' : 'Start date *'}</label>
+                  <input id="order-start-date" type="date" value={startDate} onChange={event => handleStartDateChange(event.target.value)} className={inputCls} />
                 </div>
-              </div>
-              {orderType === 'rental' ? (
-                <div className="rounded-xl border border-blue-400/20 bg-blue-500/5 p-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 items-end gap-3">
-                    <div>
-                      <label htmlFor="rental-periods" className="mb-1 block text-[10px] text-gray-400">Hire periods</label>
-                      <input
-                        id="rental-periods"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={rentalPeriods}
-                        onChange={event => setRentalPeriods(Math.max(1, Math.floor(Number(event.target.value) || 1)))}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] uppercase tracking-wider text-gray-500">Hire duration</p>
-                      <p className="mt-1 text-sm font-bold text-blue-300">24 hours per hire period</p>
-                    </div>
+                {orderType === 'rental' && (
+                  <div>
+                    <label htmlFor="order-start-time" className="mb-1 block text-[10px] text-gray-500">Hire time *</label>
+                    <input id="order-start-time" type="time" value={startTime} onChange={event => handleStartTimeChange(event.target.value)} className={inputCls} />
                   </div>
-                  <p className="mt-3 text-xs text-gray-400">
-                    Due back: <span className="font-semibold text-white">{startDate ? orderEndDate : 'Select a start date'}</span>
+                )}
+                {orderType === 'rental' ? (
+                  <>
+                    <div>
+                      <label htmlFor="order-return-date" className="mb-1 block text-[10px] text-gray-500">Return date *</label>
+                      <input id="order-return-date" type="date" min={startDate || undefined} value={endDate} onChange={event => setEndDate(event.target.value)} className={inputCls} />
+                    </div>
+                    <div>
+                      <label htmlFor="order-return-time" className="mb-1 block text-[10px] text-gray-500">Return time *</label>
+                      <input id="order-return-time" type="time" value={endTime} onChange={event => setEndTime(event.target.value)} className={inputCls} />
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <label htmlFor="order-end-date" className="mb-1 block text-[10px] text-gray-500">End date *</label>
+                    <input id="order-end-date" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className={inputCls} />
+                  </div>
+                )}
+              </div>
+              {orderType === 'rental' && (
+                <div className="rounded-xl border border-blue-400/20 bg-blue-500/5 p-4">
+                  <p className="text-[10px] uppercase tracking-wider text-gray-500">Hire duration</p>
+                  <p className="mt-1 text-sm font-bold text-blue-300">
+                    {days ? `${days} 24-hour hire period${days === 1 ? '' : 's'}` : 'Select a valid hire and return time'}
+                  </p>
+                  <p className="mt-2 text-xs text-gray-400">
+                    Due back: <span className="font-semibold text-white">{startDate && endDate ? `${orderEndDate} at ${endTime}` : 'Select a return date and time'}</span>
                   </p>
                   {quoteRequestId && endDate && <p className="mt-1 text-xs text-amber-300">Customer requested return date: {endDate}</p>}
-                  <p className="mt-1 text-[10px] text-gray-500">
-                    All gear is rented in full 24-hour periods. No time slot is required.
+                  <p className="mt-2 text-[10px] leading-5 text-gray-500">
+                    Rentals are priced in 24-hour periods. Late returns can be charged by the hour after confirmation.
                   </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] text-gray-500 mb-1 block">End Date *</label>
-                    <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className={inputCls} />
-                  </div>
                 </div>
               )}
               {days > 0 && startDate && orderEndDate && (
@@ -745,8 +853,9 @@ export const OrdersPage: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(order => {
-            const today = new Date().toISOString().split('T')[0];
-            const isOverdue = (order.status === 'active' || order.status === 'partially_returned') && order.endDate < today;
+            const isOverdue = order.type === 'rental'
+              && (order.status === 'active' || order.status === 'partially_returned')
+              && isOrderReturnOverdue(order);
             const cfg = isOverdue ? statusConfig.overdue : statusConfig[order.status] || statusConfig.active;
 
             return (
@@ -787,7 +896,7 @@ export const OrdersPage: React.FC = () => {
                     )}
                     {(order.partialReturns || []).map((entry, index) => (
                       <p key={`${entry.returnedAt}-${index}`} className="mt-1 text-[10px] text-gray-500">
-                        Received {new Date(entry.returnedAt).toLocaleString('en-IN')}: {entry.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · Note: {entry.note}
+                        Received {new Date(entry.returnedAt).toLocaleString('en-IN')}: {entry.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}{entry.lateReturnCharge ? ` · Late fee ₹${entry.lateReturnCharge.toLocaleString('en-IN')} (${formatLateDuration(entry.lateHours || 0)} late)` : ''} · Note: {entry.note}
                       </p>
                     ))}
                     {order.notes && <p className="text-gray-600 text-xs mt-1 italic">Note: {order.notes}</p>}
@@ -798,10 +907,10 @@ export const OrdersPage: React.FC = () => {
                       {order.paymentStatus === 'paid' ? 'Paid in full' : `Balance ₹${Math.max(0, order.totalAmount - (order.amountPaid || 0)).toLocaleString('en-IN')}`}
                     </p>
                     <p className="text-[10px] text-gray-500 mt-1">
-                      {order.startDate} →<br />
-                      {order.endDate}
+                      {order.startDate}{order.startTime ? ` ${order.startTime}` : ''} →<br />
+                      {order.endDate}{order.endTime ? ` ${order.endTime}` : ''}
                     </p>
-                    <p className="text-[10px] text-gray-600">{order.days} day{order.days > 1 ? 's' : ''}</p>
+                    <p className="text-[10px] text-gray-600">{order.days} {order.rentalHoursPerPeriod ? 'hire period' : 'day'}{order.days > 1 ? 's' : ''}</p>
                   </div>
                 </div>
 
@@ -861,45 +970,68 @@ export const OrdersPage: React.FC = () => {
               </div>
               <ModalCloseButton label="Close return dialog" onClick={() => setReturnOrder(null)} />
             </div>
-            <div className="space-y-3">
-              {getOutstandingOrderItems(returnOrder).map(item => (
-                <label key={item.gearId} className="flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-                  <span className="text-sm text-white">{item.gearName}<span className="ml-2 text-xs text-gray-500">{item.quantity} still out</span></span>
-                  <input
-                    aria-label={`Quantity of ${item.gearName} returned`}
-                    type="number"
-                    min={0}
-                    max={item.quantity}
-                    step={1}
-                    value={returnQuantities[item.gearId] || 0}
-                    onChange={event => setReturnQuantities(current => ({ ...current, [item.gearId]: Math.min(item.quantity, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))}
-                    className="w-20 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-sm text-white"
-                  />
-                </label>
-              ))}
-            </div>
-            <label className="mt-4 block text-xs text-gray-400">
-              Return note (mention items returned or still missing) *
-              <textarea value={returnNote} onChange={event => { setReturnNote(event.target.value); setReturnError(''); }} rows={3} className={inputCls + ' mt-2 resize-none'} placeholder="E.g. Returned camera body; one battery is still missing." />
-            </label>
-            {returnError && <p role="alert" className="mt-2 text-xs text-red-400">{returnError}</p>}
-            {getOutstandingOrderItems(returnOrder).some(item => item.quantity - (returnQuantities[item.gearId] || 0) > 0) ? (
-              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button onClick={() => handlePartialReturn(false)} className="rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Save Partial Return</button>
-                <button
-                  onClick={() => handlePartialReturn(true)}
-                  className="rounded-xl border border-orange-400/30 bg-orange-500/10 py-3 text-sm font-bold text-orange-200 hover:bg-orange-500/20"
-                >Record Missing Items · Keep Order Open</button>
-                <button onClick={() => setReturnOrder(null)} className="rounded-xl border border-white/10 py-3 text-sm text-gray-300 sm:col-span-2">Cancel</button>
+            {pendingLateReturn ? (
+              <div role="alertdialog" aria-labelledby="late-return-title" aria-describedby="late-return-description" className="rounded-2xl border border-orange-400/20 bg-orange-500/[0.06] p-4">
+                <h3 id="late-return-title" className="text-base font-bold text-orange-200">Return deadline missed</h3>
+                <p id="late-return-description" className="mt-2 text-sm leading-6 text-gray-300">
+                  Due back {returnOrder.endDate} {returnOrder.endTime || 'by end of day'}; this return is {formatLateDuration(pendingLateReturn.lateHours)} late. The prorated late fee for the returned quantities is <span className="font-bold text-white">₹{pendingLateReturn.lateCharge.toLocaleString('en-IN')}</span>.
+                </p>
+                <p className="mt-2 text-xs leading-5 text-gray-500">The fee uses each item’s daily rental rate divided by 24, multiplied by the overdue hours.</p>
+                <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                  <button type="button" onClick={() => resolveLateReturn(true)} className="min-h-11 rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white hover:bg-orange-600">
+                    Charge ₹{pendingLateReturn.lateCharge.toLocaleString('en-IN')} and save
+                  </button>
+                  <button type="button" onClick={() => resolveLateReturn(false)} className="min-h-11 rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-gray-300 hover:bg-white/5">
+                    Save without extra charge
+                  </button>
+                  <button type="button" onClick={() => setPendingLateReturn(null)} className="min-h-11 rounded-xl px-4 py-2 text-sm text-gray-500 hover:text-white sm:col-span-2">
+                    Back to return details
+                  </button>
+                </div>
               </div>
             ) : (
-              <div className="mt-5 flex gap-3">
-                <button onClick={() => handlePartialReturn(false)} className="flex-1 rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Complete Return</button>
-                <button onClick={() => setReturnOrder(null)} className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-gray-300">Cancel</button>
-              </div>
-            )}
-            {getOutstandingOrderItems(returnOrder).some(item => item.quantity - (returnQuantities[item.gearId] || 0) > 0) && (
-              <p className="mt-3 text-[10px] text-gray-500">If anything is missing, record it to keep this order open and visible for follow-up. Payment becomes pending only after all items are returned.</p>
+              <>
+                <div className="space-y-3">
+                  {getOutstandingOrderItems(returnOrder).map(item => (
+                    <label key={item.gearId} className="flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-white/[0.02] p-3">
+                      <span className="text-sm text-white">{item.gearName}<span className="ml-2 text-xs text-gray-500">{item.quantity} still out</span></span>
+                      <input
+                        aria-label={`Quantity of ${item.gearName} returned`}
+                        type="number"
+                        min={0}
+                        max={item.quantity}
+                        step={1}
+                        value={returnQuantities[item.gearId] || 0}
+                        onChange={event => setReturnQuantities(current => ({ ...current, [item.gearId]: Math.min(item.quantity, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))}
+                        className="w-20 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-sm text-white"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <label className="mt-4 block text-xs text-gray-400">
+                  Return note (mention items returned or still missing) *
+                  <textarea value={returnNote} onChange={event => { setReturnNote(event.target.value); setReturnError(''); }} rows={3} className={inputCls + ' mt-2 resize-none'} placeholder="E.g. Returned camera body; one battery is still missing." />
+                </label>
+                {returnError && <p role="alert" className="mt-2 text-xs text-red-400">{returnError}</p>}
+                {getOutstandingOrderItems(returnOrder).some(item => item.quantity - (returnQuantities[item.gearId] || 0) > 0) ? (
+                  <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button onClick={() => handlePartialReturn(false)} className="rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Save Partial Return</button>
+                    <button
+                      onClick={() => handlePartialReturn(true)}
+                      className="rounded-xl border border-orange-400/30 bg-orange-500/10 py-3 text-sm font-bold text-orange-200 hover:bg-orange-500/20"
+                    >Record Missing Items · Keep Order Open</button>
+                    <button onClick={() => setReturnOrder(null)} className="rounded-xl border border-white/10 py-3 text-sm text-gray-300 sm:col-span-2">Cancel</button>
+                  </div>
+                ) : (
+                  <div className="mt-5 flex gap-3">
+                    <button onClick={() => handlePartialReturn(false)} className="flex-1 rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Complete Return</button>
+                    <button onClick={() => setReturnOrder(null)} className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-gray-300">Cancel</button>
+                  </div>
+                )}
+                {getOutstandingOrderItems(returnOrder).some(item => item.quantity - (returnQuantities[item.gearId] || 0) > 0) && (
+                  <p className="mt-3 text-[10px] text-gray-500">If anything is missing, record it to keep this order open and visible for follow-up. Payment becomes pending only after all items are returned.</p>
+                )}
+              </>
             )}
           </section>
         </div>

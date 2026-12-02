@@ -9,6 +9,7 @@ import {
   getPartiallyReturnedOrders,
   getOutstandingOrderItems,
   getOrderBalance,
+  getOrderReturnDeadline,
   getCustomerProfiles,
   getQuoteRequests,
   closeQuoteRequest,
@@ -118,7 +119,7 @@ export const DashboardPage: React.FC = () => {
       title,
       rows: selectedOrders.map(order => ({
         title: order.customerName,
-        description: `${order.status === 'partially_returned' ? `Still out: ${getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ` : ''}${order.missingItems?.length ? `Missing: ${order.missingItems.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ` : ''}${order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ${order.startDate} – ${order.endDate}${order.missingNote ? ` · Follow-up note: ${order.missingNote}` : order.partialReturns?.length ? ` · Note: ${order.partialReturns[order.partialReturns.length - 1].note}` : ''}`,
+        description: `${order.status === 'partially_returned' ? `Still out: ${getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ` : ''}${order.missingItems?.length ? `Missing: ${order.missingItems.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ` : ''}${order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ${order.startDate}${order.startTime ? ` ${order.startTime}` : ''} – ${order.endDate}${order.endTime ? ` ${order.endTime}` : ''}${order.missingNote ? ` · Follow-up note: ${order.missingNote}` : order.partialReturns?.length ? ` · Note: ${order.partialReturns[order.partialReturns.length - 1].note}` : ''}`,
         value: `₹${order.totalAmount.toLocaleString('en-IN')}`,
         returnOrderId: order.status === 'active' || order.status === 'partially_returned' ? order.id : undefined,
       })),
@@ -340,7 +341,19 @@ export const DashboardPage: React.FC = () => {
                 <div>
                   <p className="text-white font-medium text-sm">{order.customerName} <span className="text-gray-500">• {order.customerPhone}</span></p>
                   <p className="text-gray-400 text-xs mt-1">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  <p className="text-red-400 text-[10px] mt-1">Due: {order.endDate} • {Math.ceil((Date.now() - new Date(order.endDate).getTime()) / 86400000)} days overdue</p>
+                  <p className="text-red-400 text-[10px] mt-1">
+                    Due: {order.endDate}{order.endTime ? ` ${order.endTime}` : ''} · {(() => {
+                      const overdueMinutes = Math.max(1, Math.floor((Date.now() - getOrderReturnDeadline(order).getTime()) / 60000));
+                      const overdueDays = Math.floor(overdueMinutes / 1440);
+                      const overdueHours = Math.floor((overdueMinutes % 1440) / 60);
+                      const remainingMinutes = overdueMinutes % 60;
+                      return [
+                        overdueDays ? `${overdueDays} day${overdueDays === 1 ? '' : 's'}` : '',
+                        overdueHours ? `${overdueHours} hour${overdueHours === 1 ? '' : 's'}` : '',
+                        remainingMinutes ? `${remainingMinutes} min` : '',
+                      ].filter(Boolean).join(' ') + ' overdue';
+                    })()}
+                  </p>
                 </div>
                 <button onClick={() => handleReceiveItem(order.id)} className="px-4 py-2 rounded-lg bg-green-500/10 text-green-400 text-xs font-bold hover:bg-green-500/20 transition-colors whitespace-nowrap">✓ Item Received</button>
               </div>
