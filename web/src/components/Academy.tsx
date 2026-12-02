@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { motion, useInView } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { businessInfo } from '../assetsConfig';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 interface QueryFormData {
   studentName: string;
@@ -45,7 +46,7 @@ export const Academy: React.FC = () => {
   const [queryForm, setQueryForm] = useState<QueryFormData>(initialForm);
   const [queryErrors, setQueryErrors] = useState<Partial<Record<QueryFormField, string>>>({});
   const sectionRef = useRef<HTMLElement>(null);
-  const isInView = useInView(sectionRef, { once: true, margin: '-10%' });
+  const { shouldReduceMotion, duration, revealDistance, staggerDelay } = usePublicMotion();
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -91,9 +92,10 @@ export const Academy: React.FC = () => {
     <section id="academy" ref={sectionRef} className="scroll-mt-20 border-t border-white/5 py-16 sm:py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <motion.div
-          initial={{ opacity: 0, y: 32 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration, ease: [0.16, 1, 0.3, 1] }}
           className="mb-10 max-w-3xl sm:mb-14"
         >
           <span className="text-xs font-bold uppercase tracking-[4px] text-gold">Learn with SDM</span>
@@ -110,9 +112,10 @@ export const Academy: React.FC = () => {
           {learningAreas.map((area, index) => (
             <motion.article
               key={area.number}
-              initial={{ opacity: 0, y: 24 }}
-              animate={isInView ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: 0.12 + index * 0.12, duration: 0.7 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ delay: staggerDelay(index), duration }}
               className={`light-feature-card rounded-3xl border border-white/5 bg-gradient-to-br ${area.accent} p-6 sm:p-7`}
             >
               <span className="font-mono text-sm text-gold">{area.number}</span>
@@ -123,9 +126,10 @@ export const Academy: React.FC = () => {
         </div>
 
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration }}
           id="academy-query"
           className="light-feature-card mx-auto max-w-3xl rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.05] to-white/[0.015] p-5 sm:p-8 md:p-10"
         >

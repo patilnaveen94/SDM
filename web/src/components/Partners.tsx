@@ -1,10 +1,11 @@
 import React, { useRef } from 'react';
-import { motion, useInView } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { getActivePartners } from '../store/dataStore';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 export const Partners: React.FC = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
-  const isInView = useInView(sectionRef, { once: true, margin: '-10%' });
+  const { shouldReduceMotion, duration, revealDistance, staggerDelay, canHover, tapScale } = usePublicMotion();
   const partners = getActivePartners();
 
   // Don't render section if no active partners
@@ -15,9 +16,10 @@ export const Partners: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration, ease: [0.16, 1, 0.3, 1] }}
           className="text-center mb-14"
         >
           <span className="text-gold text-xs font-bold uppercase tracking-[4px]">Trusted By</span>
@@ -34,9 +36,12 @@ export const Partners: React.FC = () => {
           {partners.map((partner, i) => (
             <motion.div
               key={partner.id}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={isInView ? { opacity: 1, scale: 1 } : {}}
-              transition={{ delay: i * 0.08, duration: 0.6 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ delay: staggerDelay(i), duration }}
+              whileHover={canHover ? { y: -4, scale: 1.02 } : undefined}
+              whileTap={partner.website && !shouldReduceMotion ? { scale: tapScale } : undefined}
             >
               {partner.website ? (
                 <a

@@ -4,10 +4,12 @@ import { businessInfo, webNavItems } from '../assetsConfig';
 import { ThemeToggle } from './ThemeToggle';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from './ModalCloseButton';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 export const Navbar: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isMobile, shouldReduceMotion, duration, revealDistance, staggerDelay, canHover, tapScale } = usePublicMotion();
   useBodyScrollLock(isMobileMenuOpen);
 
   useEffect(() => {
@@ -40,9 +42,9 @@ export const Navbar: React.FC = () => {
   return (
     <>
       <motion.nav
-        initial={{ y: -100 }}
+        initial={shouldReduceMotion ? false : { y: isMobile ? -12 : -60 }}
         animate={{ y: 0 }}
-        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration, ease: [0.16, 1, 0.3, 1] }}
         className={`public-navigation fixed left-0 right-0 top-0 z-50 transition-all duration-500 ${
           isScrolled
             ? 'bg-black/70 backdrop-blur-2xl border-b border-white/5'
@@ -51,7 +53,7 @@ export const Navbar: React.FC = () => {
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-3 md:h-20">
-            <motion.a href="#hero" aria-label={`${businessInfo.name}, home`} onClick={(e) => handleNavClick(e, '#hero')} whileHover={{ scale: 1.02 }} className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <motion.a href="#hero" aria-label={`${businessInfo.name}, home`} onClick={(e) => handleNavClick(e, '#hero')} whileHover={canHover ? { scale: 1.02 } : undefined} whileTap={shouldReduceMotion ? undefined : { scale: tapScale }} className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <span className="header-brand-logo h-10 w-[72px] shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black shadow-md sm:h-12 sm:w-[86px]">
                 <img src="/sdm-header-logo.png" alt="SDM Productions logo" className="h-full w-full object-contain" />
               </span>
@@ -104,9 +106,10 @@ export const Navbar: React.FC = () => {
       <AnimatePresence>
         {isMobileMenuOpen && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: isMobile ? Math.min(duration, 0.28) : duration }}
             id="mobile-navigation"
             role="dialog"
             aria-modal="true"
@@ -127,10 +130,11 @@ export const Navbar: React.FC = () => {
                 <motion.a
                   key={item.href}
                   href={item.href}
-                  initial={{ opacity: 0, x: 16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -12 }}
-                  transition={{ delay: i * 0.05 }}
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration, delay: staggerDelay(i) }}
+                  whileTap={shouldReduceMotion ? undefined : { scale: tapScale }}
                   className="flex min-h-14 items-center justify-between border-b border-white/5 py-3 font-heading text-2xl font-medium text-white transition-colors hover:text-gold"
                   onClick={(e) => handleNavClick(e, item.href)}
                 >

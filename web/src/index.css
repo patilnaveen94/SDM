@@ -1045,6 +1045,15 @@ html[data-theme='light'] #contact::before {
     @apply bg-card-surface/80 backdrop-blur-md border border-border-subtle rounded-2xl;
   }
 
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
   .text-gold-gradient {
     background: linear-gradient(135deg, #D4AF37, #E8C547);
     -webkit-background-clip: text;

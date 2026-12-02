@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { getPublishedTestimonials, submitTestimonial, Testimonial } from '../store/testimonialStore';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 interface FormState {
   name: string;
@@ -13,7 +14,7 @@ const initialForm: FormState = { name: '', phone: '', testimony: '', photo: null
 const inputClass = 'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-gray-500 outline-none transition-colors focus:border-gold';
 
 export const Testimonials: React.FC = () => {
-  const shouldReduceMotion = useReducedMotion();
+  const { shouldReduceMotion, duration, revealDistance, staggerDelay, canHover } = usePublicMotion();
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [form, setForm] = useState<FormState>(initialForm);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -80,10 +81,10 @@ export const Testimonials: React.FC = () => {
     <section id="testimonials" className="border-t border-white/5 py-16 sm:py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.7, ease: [0.16, 0.7, 0.3, 1] }}
+          transition={{ duration, ease: [0.16, 0.7, 0.3, 1] }}
           className="mb-9 max-w-3xl sm:mb-12"
         >
           <span className="text-xs font-bold uppercase tracking-[4px] text-gold">Community</span>
@@ -101,11 +102,11 @@ export const Testimonials: React.FC = () => {
             {testimonials.map((testimonial, index) => (
               <motion.article
                 key={testimonial.id}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.55, delay: shouldReduceMotion ? 0 : index * 0.08, ease: [0.16, 0.7, 0.3, 1] }}
-                whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+                transition={{ duration, delay: staggerDelay(index), ease: [0.16, 0.7, 0.3, 1] }}
+                whileHover={canHover ? { y: -4 } : undefined}
                 className="light-feature-card rounded-2xl border border-white/5 bg-white/[0.03] p-5"
               >
                 <p className="text-sm leading-6 text-gray-300">“{testimonial.testimony}”</p>
@@ -122,17 +123,17 @@ export const Testimonials: React.FC = () => {
         )}
 
         <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.65, ease: [0.16, 0.7, 0.3, 1] }}
+          transition={{ duration, ease: [0.16, 0.7, 0.3, 1] }}
           className="light-feature-card mx-auto max-w-2xl rounded-3xl border border-white/10 bg-white/[0.03] p-5 sm:p-8"
         >
           <h3 className="font-heading text-xl font-bold text-white">Write your testimony</h3>
           <p className="mt-2 text-xs leading-5 text-gray-500">Your phone number is private and only visible to SDM admins. Your photo and testimony appear publicly only after approval.</p>
 
           {submitted ? (
-            <motion.div role="status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-5 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-300">
+            <motion.div role="status" initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration }} className="mt-5 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-300">
               Thank you. Your testimony has been sent for admin review and will appear on the website only if approved.
             </motion.div>
           ) : (

@@ -1,32 +1,33 @@
 import React from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { businessInfo, webNavItems } from '../assetsConfig';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 export const Footer: React.FC = () => {
-  const shouldReduceMotion = useReducedMotion();
+  const { shouldReduceMotion, duration, revealDistance, staggerDelay, canHover, tapScale } = usePublicMotion();
 
   return (
     <footer id="contact" className="border-t border-white/5">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
         {/* Big CTA */}
         <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 30 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.7, ease: [0.16, 0.7, 0.3, 1] }}
+          transition={{ duration, ease: [0.16, 0.7, 0.3, 1] }}
           className="mb-14 text-left sm:mb-16 sm:text-center md:mb-20"
         >
           <h3 className="text-3xl font-heading font-bold leading-tight sm:text-4xl md:text-5xl">
             Ready to create <span className="text-gold-gradient">something extraordinary?</span>
           </h3>
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:justify-center sm:gap-4">
-            <motion.a href={`tel:${businessInfo.phone}`} whileHover={shouldReduceMotion ? undefined : { y: -2 }} whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }} className="flex min-h-12 items-center justify-center rounded-full bg-gold px-6 py-3.5 text-sm font-bold text-obsidian transition-colors hover:bg-gold-light sm:px-8 sm:py-4">
+            <motion.a href={`tel:${businessInfo.phone}`} whileHover={canHover ? { y: -2 } : undefined} whileTap={shouldReduceMotion ? undefined : { scale: tapScale }} className="flex min-h-12 items-center justify-center rounded-full bg-gold px-6 py-3.5 text-sm font-bold text-obsidian transition-colors hover:bg-gold-light sm:px-8 sm:py-4">
               📞 +91 {businessInfo.phone}
             </motion.a>
-            <motion.a href={`https://wa.me/91${businessInfo.whatsapp}`} target="_blank" rel="noopener noreferrer" whileHover={shouldReduceMotion ? undefined : { y: -2 }} whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }} className="flex min-h-12 items-center justify-center rounded-full border border-green-500/30 bg-green-500/10 px-6 py-3.5 text-sm font-semibold text-green-300 transition-colors hover:bg-green-500/20 sm:px-8 sm:py-4">
+            <motion.a href={`https://wa.me/91${businessInfo.whatsapp}`} target="_blank" rel="noopener noreferrer" whileHover={canHover ? { y: -2 } : undefined} whileTap={shouldReduceMotion ? undefined : { scale: tapScale }} className="flex min-h-12 items-center justify-center rounded-full border border-green-500/30 bg-green-500/10 px-6 py-3.5 text-sm font-semibold text-green-300 transition-colors hover:bg-green-500/20 sm:px-8 sm:py-4">
               WhatsApp +91 {businessInfo.whatsapp}
             </motion.a>
-            <motion.a href={`mailto:${businessInfo.email}`} whileHover={shouldReduceMotion ? undefined : { y: -2 }} whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }} className="flex min-h-12 items-center justify-center rounded-full border border-white/10 px-6 py-3.5 text-sm font-semibold text-white transition-all duration-300 hover:border-gold hover:text-gold sm:px-8 sm:py-4">
+            <motion.a href={`mailto:${businessInfo.email}`} whileHover={canHover ? { y: -2 } : undefined} whileTap={shouldReduceMotion ? undefined : { scale: tapScale }} className="flex min-h-12 items-center justify-center rounded-full border border-white/10 px-6 py-3.5 text-sm font-semibold text-white transition-all duration-300 hover:border-gold hover:text-gold sm:px-8 sm:py-4">
               ✉️ {businessInfo.email}
             </motion.a>
           </div>
@@ -35,10 +36,10 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 sm:gap-x-10 md:grid-cols-4 md:gap-12">
           {/* Brand */}
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.55, delay: shouldReduceMotion ? 0 : 0.05 }}
+            transition={{ duration, delay: staggerDelay(0) }}
             className="md:col-span-2"
           >
             <h4 className="text-lg font-heading font-bold text-white sm:text-xl">{businessInfo.name}</h4>
@@ -62,10 +63,10 @@ export const Footer: React.FC = () => {
 
           {/* Links */}
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.55, delay: shouldReduceMotion ? 0 : 0.12 }}
+            transition={{ duration, delay: staggerDelay(1) }}
           >
             <h5 className="text-xs font-bold text-gray-400 uppercase tracking-[3px] mb-4">Navigate</h5>
             <nav className="space-y-1">
@@ -77,10 +78,10 @@ export const Footer: React.FC = () => {
 
           {/* Social */}
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.55, delay: shouldReduceMotion ? 0 : 0.2 }}
+            transition={{ duration, delay: staggerDelay(2) }}
           >
             <h5 className="text-xs font-bold text-gray-400 uppercase tracking-[3px] mb-4">Follow</h5>
             <div className="flex flex-wrap gap-3">
@@ -99,10 +100,10 @@ export const Footer: React.FC = () => {
 
         {/* Bottom */}
         <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.5 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration }}
           className="mt-12 flex flex-col items-start justify-between gap-2 border-t border-white/5 pt-6 sm:mt-16 sm:flex-row sm:items-center sm:gap-3 sm:pt-8"
         >
           <p className="text-[11px] text-gray-600">© {new Date().getFullYear()} {businessInfo.name}. All rights reserved.</p>

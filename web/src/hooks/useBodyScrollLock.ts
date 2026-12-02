@@ -11,6 +11,7 @@ let previousBodyStyles: Pick<CSSStyleDeclaration, 'overflow' | 'position' | 'top
   width: '',
 };
 let previousDocumentOverflow = '';
+let previousDocumentScrollBehavior = '';
 let previousVisualViewportStyles = { height: '', offsetTop: '' };
 let removeVisualViewportListeners: (() => void) | null = null;
 
@@ -32,6 +33,7 @@ export function useBodyScrollLock(isLocked: boolean): void {
         width: body.style.width,
       };
       previousDocumentOverflow = root.style.overflow;
+      previousDocumentScrollBehavior = root.style.scrollBehavior;
       previousVisualViewportStyles = {
         height: root.style.getPropertyValue('--mobile-visual-height'),
         offsetTop: root.style.getPropertyValue('--mobile-visual-offset-top'),
@@ -84,7 +86,12 @@ export function useBodyScrollLock(isLocked: boolean): void {
       body.style.width = previousBodyStyles.width;
       root.style.overflow = previousDocumentOverflow;
       removeVisualViewportListeners?.();
-      window.scrollTo(0, lockedScrollY);
+      root.style.scrollBehavior = 'auto';
+      try {
+        window.scrollTo(0, lockedScrollY);
+      } finally {
+        root.style.scrollBehavior = previousDocumentScrollBehavior;
+      }
     };
   }, [isLocked]);
 }

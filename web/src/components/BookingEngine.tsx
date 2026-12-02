@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { businessInfo, eventPackages, EventPackage } from '../assetsConfig';
 import { submitPublicQuoteRequest, calculateDays, getGearInventory as getAdminGear } from '../store/dataStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from './ModalCloseButton';
 import { GearImageGallery } from './GearImageGallery';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 type TabKey = 'events' | 'rental';
 
@@ -73,7 +74,8 @@ interface CartItem {
 }
 
 export const BookingEngine: React.FC = () => {
-  const shouldReduceMotion = useReducedMotion();
+  const motionProfile = usePublicMotion();
+  const { isMobile, shouldReduceMotion, duration, revealDistance, staggerDelay, canHover, tapScale } = motionProfile;
   const [activeTab, setActiveTab] = useState<TabKey>('rental');
   const [eventGroup, setEventGroup] = useState<EventGroup>('all');
   const [rentalTier, setRentalTier] = useState<RentalTier>('all');
@@ -95,7 +97,6 @@ export const BookingEngine: React.FC = () => {
   useBodyScrollLock(isCartOpen || Boolean(selectedGearDetailId));
 
   const sectionRef = useRef<HTMLDivElement>(null);
-  const isInView = useInView(sectionRef, { once: true, margin: '-10%' });
 
   // Use admin-managed gear (from dataStore / localStorage)
   const adminGear = getAdminGear();
@@ -259,9 +260,10 @@ export const BookingEngine: React.FC = () => {
         {submitError && <p role="alert" className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{submitError}</p>}
         {/* Header */}
         <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 1.4 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration, ease: [0.16, 1, 0.3, 1] }}
           className="mb-9 sm:mb-12"
         >
           <span className="text-gold text-xs font-bold uppercase tracking-[4px]">Equipment & Services Offered</span>
@@ -275,9 +277,10 @@ export const BookingEngine: React.FC = () => {
 
         {/* Main Tabs */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ delay: 0.2 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration, delay: staggerDelay(1) }}
           className="mb-8 inline-flex max-w-full gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1 sm:mb-10"
         >
           {(['events', 'rental'] as TabKey[]).map((tab) => (
@@ -289,7 +292,7 @@ export const BookingEngine: React.FC = () => {
                 activeTab === tab ? 'text-obsidian' : 'text-gray-400 hover:text-white'
               }`}
             >
-              {activeTab === tab && <motion.span layoutId="booking-tab" className="absolute inset-0 -z-10 rounded-full bg-gold" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+              {activeTab === tab && <motion.span layoutId="booking-tab" className="absolute inset-0 -z-10 rounded-full bg-gold" transition={{ type: 'spring', stiffness: isMobile ? 520 : 380, damping: isMobile ? 38 : 32 }} />}
               {tab === 'events' ? '📸 Book Events' : '🎥 Gear Rental'}
             </button>
           ))}
@@ -297,7 +300,7 @@ export const BookingEngine: React.FC = () => {
 
         {/* ── EVENTS TAB ──────────────────────────────────────────────────────── */}
         {activeTab === 'events' && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <motion.div initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration }}>
             {/* Event Group Filter */}
             <div className="flex flex-wrap gap-2 mb-8">
               {EVENT_GROUPS.map(g => (
@@ -328,7 +331,7 @@ export const BookingEngine: React.FC = () => {
                     </div>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
                       {eventPackages.filter(p => getEventGroup(p.category) === 'corporate_shoot').map((pkg, i) => (
-                        <PackageCard key={pkg.id} pkg={pkg} index={i} onSelect={() => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selected={selectedPackage?.id === pkg.id} />
+                        <PackageCard key={pkg.id} pkg={pkg} index={i} onSelect={() => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selected={selectedPackage?.id === pkg.id} motionProfile={motionProfile} />
                       ))}
                     </div>
                   </div>
@@ -343,17 +346,17 @@ export const BookingEngine: React.FC = () => {
                 {eventGroup !== 'all' ? (
                   <div className="space-y-3 max-h-[650px] overflow-y-auto custom-scrollbar pr-2">
                     {filteredPackages.map((pkg, i) => (
-                      <PackageCard key={pkg.id} pkg={pkg} index={i} onSelect={() => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selected={selectedPackage?.id === pkg.id} />
+                      <PackageCard key={pkg.id} pkg={pkg} index={i} onSelect={() => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selected={selectedPackage?.id === pkg.id} motionProfile={motionProfile} />
                     ))}
                   </div>
                 ) : (
                   <div className="space-y-6 max-h-[700px] overflow-y-auto custom-scrollbar pr-2">
                     {/* Wedding & Family */}
-                    <GroupSection label="💍 Wedding & Family" packages={eventPackages.filter(p => getEventGroup(p.category) === 'wedding')} onSelect={(pkg) => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selectedId={selectedPackage?.id} />
+                    <GroupSection label="💍 Wedding & Family" packages={eventPackages.filter(p => getEventGroup(p.category) === 'wedding')} onSelect={(pkg) => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selectedId={selectedPackage?.id} motionProfile={motionProfile} />
                     {/* Documentary */}
-                    <GroupSection label="🎬 Documentary" packages={eventPackages.filter(p => getEventGroup(p.category) === 'documentary')} onSelect={(pkg) => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selectedId={selectedPackage?.id} />
+                    <GroupSection label="🎬 Documentary" packages={eventPackages.filter(p => getEventGroup(p.category) === 'documentary')} onSelect={(pkg) => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selectedId={selectedPackage?.id} motionProfile={motionProfile} />
                     {/* Social & Events */}
-                    <GroupSection label="🎉 Social & Events" packages={eventPackages.filter(p => getEventGroup(p.category) === 'social')} onSelect={(pkg) => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selectedId={selectedPackage?.id} />
+                    <GroupSection label="🎉 Social & Events" packages={eventPackages.filter(p => getEventGroup(p.category) === 'social')} onSelect={(pkg) => { setSelectedPackage(pkg); setFormData(f => ({ ...f, eventType: pkg.category })); }} selectedId={selectedPackage?.id} motionProfile={motionProfile} />
                   </div>
                 )}
               </div>
@@ -430,7 +433,7 @@ export const BookingEngine: React.FC = () => {
 
         {/* ── RENTAL TAB ──────────────────────────────────────────────────────── */}
         {activeTab === 'rental' && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <motion.div initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration }}>
             {/* Rental Tier Filter */}
             <div className="mb-5 flex flex-col gap-2 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -490,9 +493,11 @@ export const BookingEngine: React.FC = () => {
                     <motion.div
                       key={gear.id}
                       initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: shouldReduceMotion ? 0 : 0.5, delay: shouldReduceMotion ? 0 : i * 0.06 }}
-                      whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.1 }}
+                      transition={{ duration, delay: staggerDelay(i) }}
+                      whileHover={canHover ? { y: -4 } : undefined}
+                      whileTap={shouldReduceMotion ? undefined : { scale: tapScale }}
                       className="light-feature-card group overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03] transition-all duration-300 hover:border-gold/20"
                     >
                       <div className="relative h-28 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 min-[420px]:h-36 sm:h-44">
@@ -515,7 +520,7 @@ export const BookingEngine: React.FC = () => {
                         {!gear.available && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-obsidian/70"><span className="text-xs font-bold text-red-400">Unavailable</span></div>}
                       </div>
                       {gear.images.length > 1 && (
-                        <div className="flex gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] p-2" aria-label={`${gear.name} image angles`}>
+                        <div className="scrollbar-hide flex gap-1.5 overflow-x-auto border-b border-white/5 bg-white/[0.02] p-2" aria-label={`${gear.name} image angles`}>
                           {gear.images.map((image, imageIndex) => (
                             <button
                               key={`${image}-${imageIndex}`}
@@ -523,7 +528,7 @@ export const BookingEngine: React.FC = () => {
                               onClick={() => setSelectedGearImages(current => ({ ...current, [gear.id]: imageIndex }))}
                               aria-label={`Show ${gear.name} angle ${imageIndex + 1}`}
                               aria-pressed={(selectedGearImages[gear.id] || 0) === imageIndex}
-                              className={`h-10 w-12 shrink-0 overflow-hidden rounded-md border transition ${ (selectedGearImages[gear.id] || 0) === imageIndex ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
+                              className={`h-7 w-8 shrink-0 overflow-hidden rounded-md border transition sm:h-9 sm:w-10 ${ (selectedGearImages[gear.id] || 0) === imageIndex ? 'border-gold' : 'border-white/10 opacity-70 hover:opacity-100'}`}
                             >
                               <img src={image} alt="" loading="lazy" className="h-full w-full bg-black/20 p-0.5 object-contain" />
                             </button>
@@ -572,9 +577,9 @@ export const BookingEngine: React.FC = () => {
               role="dialog"
               aria-modal="true"
               aria-labelledby="gear-detail-name"
-              initial={{ opacity: 0, y: 36, scale: 0.98 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: isMobile ? 16 : 36, scale: isMobile ? 1 : 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+              transition={isMobile ? { duration: Math.min(duration, 0.28), ease: 'easeOut' } : { type: 'spring', damping: 28, stiffness: 280 }}
               className="mobile-dialog-panel flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-dark-surface shadow-2xl sm:max-h-[calc(100dvh-2rem)]"
               onClick={event => event.stopPropagation()}
             >
@@ -665,8 +670,9 @@ export const BookingEngine: React.FC = () => {
             initial={{ opacity: 0, scale: 0.75, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.75, y: 24 }}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
+            transition={{ duration: isMobile ? Math.min(duration, 0.25) : duration }}
+            whileHover={canHover ? { scale: 1.04 } : undefined}
+            whileTap={shouldReduceMotion ? undefined : { scale: tapScale }}
             onClick={() => setIsCartOpen(true)}
             aria-label={`Open rental enquiry, ${cartItemCount} items`}
             className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-full border border-white/15 bg-gold px-5 py-4 text-obsidian shadow-2xl shadow-black/40 sm:bottom-8 sm:right-8"
@@ -691,10 +697,10 @@ export const BookingEngine: React.FC = () => {
               role="dialog"
               aria-modal="true"
               aria-labelledby="rental-cart-title"
-              initial={{ opacity: 0, y: 40, scale: 0.98 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: isMobile ? 16 : 40, scale: isMobile ? 1 : 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 24, scale: 0.98 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+              transition={isMobile ? { duration: Math.min(duration, 0.28), ease: 'easeOut' } : { type: 'spring', damping: 28, stiffness: 280 }}
               className="mobile-dialog-panel max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-dark-surface p-5 shadow-2xl sm:rounded-3xl sm:p-8"
               onClick={event => event.stopPropagation()}
             >
@@ -813,36 +819,55 @@ export const BookingEngine: React.FC = () => {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-const PackageCard: React.FC<{ pkg: EventPackage; index: number; onSelect: () => void; selected: boolean }> = ({ pkg, index, onSelect, selected }) => (
-  <motion.div
-    initial={{ opacity: 0, x: -20 }}
-    animate={{ opacity: 1, x: 0 }}
-    transition={{ delay: index * 0.06 }}
-    onClick={onSelect}
-    className={`light-feature-card flex gap-4 p-4 rounded-2xl border cursor-pointer transition-all duration-300 ${selected ? 'bg-gold/5 border-gold/40' : 'bg-white/[0.03] border-white/5 hover:border-gold/20 hover:bg-white/[0.05]'}`}
-  >
-    {pkg.image && (
-      <img src={pkg.image} alt={pkg.title} loading="lazy" className="h-20 w-20 flex-shrink-0 rounded-xl bg-black/10 p-1 object-contain" />
-    )}
-    <div className="flex-1 min-w-0">
-      <div className="flex items-start justify-between gap-2">
-        <h4 className="font-semibold text-white text-sm leading-snug">{pkg.title}</h4>
-        {selected && <span className="text-gold text-xs flex-shrink-0">✓</span>}
-      </div>
-      <p className="text-[11px] text-gray-400 mt-1 line-clamp-2">{pkg.description}</p>
-      <div className="flex items-center justify-end mt-2">
-        <span className="text-[10px] text-gray-500 uppercase tracking-wider">{pkg.duration}</span>
-      </div>
-    </div>
-  </motion.div>
-);
+type PackageCardProps = {
+  pkg: EventPackage;
+  index: number;
+  onSelect: () => void;
+  selected: boolean;
+  motionProfile: ReturnType<typeof usePublicMotion>;
+};
 
-const GroupSection: React.FC<{ label: string; packages: EventPackage[]; onSelect: (pkg: EventPackage) => void; selectedId?: string }> = ({ label, packages, onSelect, selectedId }) => (
+const PackageCard: React.FC<PackageCardProps> = ({ pkg, index, onSelect, selected, motionProfile }) => {
+  const { shouldReduceMotion, duration, revealDistance, staggerDelay, tapScale } = motionProfile;
+  return (
+    <motion.div
+      initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration, delay: staggerDelay(index) }}
+      whileTap={shouldReduceMotion ? undefined : { scale: tapScale }}
+      onClick={onSelect}
+      className={`light-feature-card flex gap-4 p-4 rounded-2xl border cursor-pointer transition-all duration-300 ${selected ? 'bg-gold/5 border-gold/40' : 'bg-white/[0.03] border-white/5 hover:border-gold/20 hover:bg-white/[0.05]'}`}
+    >
+      {pkg.image && (
+        <img src={pkg.image} alt={pkg.title} loading="lazy" className="h-20 w-20 flex-shrink-0 rounded-xl bg-black/10 p-1 object-contain" />
+      )}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <h4 className="font-semibold text-white text-sm leading-snug">{pkg.title}</h4>
+          {selected && <span className="text-gold text-xs flex-shrink-0">✓</span>}
+        </div>
+        <p className="text-[11px] text-gray-400 mt-1 line-clamp-2">{pkg.description}</p>
+        <div className="flex items-center justify-end mt-2">
+          <span className="text-[10px] text-gray-500 uppercase tracking-wider">{pkg.duration}</span>
+        </div>
+      </div>
+    </motion.div>
+  );
+};
+
+const GroupSection: React.FC<{
+  label: string;
+  packages: EventPackage[];
+  onSelect: (pkg: EventPackage) => void;
+  selectedId?: string;
+  motionProfile: ReturnType<typeof usePublicMotion>;
+}> = ({ label, packages, onSelect, selectedId, motionProfile }) => (
   <div>
     <p className="text-xs font-bold text-gray-500 uppercase tracking-[3px] mb-3">{label}</p>
     <div className="space-y-2">
       {packages.map((pkg, i) => (
-        <PackageCard key={pkg.id} pkg={pkg} index={i} onSelect={() => onSelect(pkg)} selected={selectedId === pkg.id} />
+        <PackageCard key={pkg.id} pkg={pkg} index={i} onSelect={() => onSelect(pkg)} selected={selectedId === pkg.id} motionProfile={motionProfile} />
       ))}
     </div>
   </div>

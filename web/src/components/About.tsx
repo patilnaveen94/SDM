@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { motion, useScroll, useTransform, useInView, useReducedMotion } from 'framer-motion';
 import { businessInfo } from '../assetsConfig';
 import { getMediaConfig } from '../store/mediaStore';
+import { usePublicMotion } from '../hooks/usePublicMotion';
 
 /** Animated counter component (OnePlus-style stat animation) */
 const AnimatedCounter: React.FC<{ value: number; suffix?: string; label: string }> = ({ value, suffix = '', label }) => {
@@ -18,7 +19,7 @@ const AnimatedCounter: React.FC<{ value: number; suffix?: string; label: string 
     if (!isInView) return;
 
     let start = 0;
-    const duration = 2000;
+    const duration = 900;
     const increment = value / (duration / 16);
     const timer = setInterval(() => {
       start += increment;
@@ -45,8 +46,7 @@ const AnimatedCounter: React.FC<{ value: number; suffix?: string; label: string 
 export const About: React.FC = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLDivElement>(null);
-  const isInView = useInView(sectionRef, { once: true, margin: '-15%' });
-  const shouldReduceMotion = useReducedMotion();
+  const { isMobile, shouldReduceMotion, duration, revealDistance, staggerDelay, canHover } = usePublicMotion();
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -74,9 +74,10 @@ export const About: React.FC = () => {
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-28">
         {/* Section Label */}
         <motion.div
-          initial={{ opacity: 0, x: -30 }}
-          animate={isInView ? { opacity: 1, x: 0 } : {}}
-          transition={{ duration: 0.8 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.6 }}
+          transition={{ duration }}
           className="mb-4 sm:mb-6"
         >
           <span className="text-gold text-xs font-bold uppercase tracking-[4px]">About the Founder</span>
@@ -84,9 +85,10 @@ export const About: React.FC = () => {
 
         {/* Big Title */}
         <motion.h2
-          initial={{ opacity: 0, y: 40 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 1.4 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.4 }}
+          transition={{ duration, ease: [0.16, 1, 0.3, 1] }}
           className="max-w-4xl text-3xl font-heading font-bold leading-tight sm:text-4xl md:text-6xl lg:text-7xl"
         >
           The Vision Behind{' '}
@@ -98,7 +100,7 @@ export const About: React.FC = () => {
           {/* Image with parallax + scale */}
           <motion.div
             ref={imageRef}
-            style={{ scale: imageScale, rotate: imageRotate }}
+            style={{ scale: isMobile || shouldReduceMotion ? 1 : imageScale, rotate: isMobile || shouldReduceMotion ? 0 : imageRotate }}
             className="about-founder-photo relative mx-auto w-full max-w-lg"
           >
             <div className="relative aspect-[4/4.5] overflow-hidden rounded-3xl sm:aspect-[4/5]">
@@ -106,7 +108,7 @@ export const About: React.FC = () => {
                 src={media.founderImage}
                 alt={businessInfo.founder.name}
                 className="about-founder-image h-full w-full bg-black/10 object-contain"
-                style={{ y: parallaxY }}
+                style={{ y: isMobile || shouldReduceMotion ? 0 : parallaxY }}
               />
               {/* Gradient overlay at bottom */}
               <div className="absolute inset-0 bg-gradient-to-t from-obsidian/50 via-transparent to-transparent" />
@@ -114,9 +116,10 @@ export const About: React.FC = () => {
 
             {/* Floating name badge (OnePlus style floating elements) */}
             <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.9 }}
-              animate={isInView ? { opacity: 1, y: 0, scale: 1 } : {}}
-              transition={{ delay: 0.6, duration: 0.8 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.5 }}
+              transition={{ duration, delay: staggerDelay(1) }}
               className="absolute -bottom-5 left-3 right-3 rounded-2xl border border-white/10 bg-dark-surface/95 p-4 shadow-xl backdrop-blur-xl sm:-bottom-6 sm:left-6 sm:right-6 sm:p-5"
             >
               <div className="text-xl font-heading font-bold text-white">{businessInfo.founder.name}</div>
@@ -127,9 +130,10 @@ export const About: React.FC = () => {
           {/* Text content with staggered reveals */}
           <div className="space-y-6 sm:space-y-8 lg:pt-6">
             <motion.p
-              initial={{ opacity: 0, y: 30 }}
-              animate={isInView ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: 0.3, duration: 0.8 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration }}
               className="text-base leading-7 text-gray-300 sm:text-lg sm:leading-8"
             >
               {businessInfo.founder.bio}
@@ -140,9 +144,10 @@ export const About: React.FC = () => {
               {businessInfo.founder.credentials.map((credential, i) => (
                 <motion.div
                   key={i}
-                  initial={{ opacity: 0, x: 40 }}
-                  animate={isInView ? { opacity: 1, x: 0 } : {}}
-                  transition={{ delay: 0.4 + i * 0.12, duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                  initial={shouldReduceMotion ? false : { opacity: 0, x: isMobile ? 0 : 24, y: isMobile ? revealDistance : 0 }}
+                  whileInView={{ opacity: 1, x: 0, y: 0 }}
+                  viewport={{ once: true, amount: 0.5 }}
+                  transition={{ duration, delay: staggerDelay(i), ease: [0.16, 1, 0.3, 1] }}
                   className="flex items-center gap-4 group"
                 >
                   <div className="h-px w-6 flex-shrink-0 bg-gold transition-all duration-500 group-hover:w-10 sm:w-8" />
@@ -153,9 +158,10 @@ export const About: React.FC = () => {
 
             {/* CTA */}
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={isInView ? { opacity: 1, y: 0 } : {}}
-              transition={{ delay: 1 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.5 }}
+              transition={{ duration, delay: staggerDelay(2) }}
               className="pt-2 sm:pt-4"
             >
               <a
@@ -173,11 +179,11 @@ export const About: React.FC = () => {
       <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8 lg:pb-28">
         <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
           <motion.article
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 28 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.18 }}
-            transition={{ duration: 0.65, ease: [0.2, 0.7, 0.2, 1] }}
-            whileHover={shouldReduceMotion ? undefined : { y: -5 }}
+            transition={{ duration, ease: [0.2, 0.7, 0.2, 1] }}
+            whileHover={canHover ? { y: -5 } : undefined}
             className="about-info-card rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-7"
           >
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Selected Filmography</p>
@@ -192,11 +198,11 @@ export const About: React.FC = () => {
           </motion.article>
 
           <motion.article
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 28 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.18 }}
-            transition={{ duration: 0.65, delay: 0.1, ease: [0.2, 0.7, 0.2, 1] }}
-            whileHover={shouldReduceMotion ? undefined : { y: -5 }}
+            transition={{ duration, delay: staggerDelay(1), ease: [0.2, 0.7, 0.2, 1] }}
+            whileHover={canHover ? { y: -5 } : undefined}
             className="about-info-card rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-7"
           >
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Core Expertise</p>
@@ -212,10 +218,10 @@ export const About: React.FC = () => {
         </div>
 
         <motion.article
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 28 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.12 }}
-          transition={{ duration: 0.65, ease: [0.2, 0.7, 0.2, 1] }}
+          transition={{ duration, ease: [0.2, 0.7, 0.2, 1] }}
           className="about-info-card mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:mt-6 sm:p-7"
         >
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Premium Clientele & Vendor Portfolio</p>
@@ -223,11 +229,11 @@ export const About: React.FC = () => {
             {businessInfo.founder.clientele.map(clientGroup => (
               <motion.div
                 key={clientGroup.category}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.7 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.5 }}
-                transition={{ duration: 0.45, delay: shouldReduceMotion ? 0 : 0.08 }}
-                whileHover={shouldReduceMotion ? undefined : { y: -3 }}
+                transition={{ duration, delay: staggerDelay(1) }}
+                whileHover={canHover ? { y: -3 } : undefined}
                 className="about-client-card rounded-xl border border-white/5 bg-black/20 p-4"
               >
                 <p className="text-sm font-semibold text-white">{clientGroup.category}</p>
@@ -240,11 +246,11 @@ export const About: React.FC = () => {
 
         <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-2">
           <motion.article
-            initial={shouldReduceMotion ? false : { opacity: 0, x: -24 }}
-            whileInView={{ opacity: 1, x: 0 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, x: isMobile ? 0 : -20, y: isMobile ? revealDistance : 0 }}
+            whileInView={{ opacity: 1, x: 0, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.6 }}
-            whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+            transition={{ duration }}
+            whileHover={canHover ? { y: -4 } : undefined}
             className="about-info-card rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-7"
           >
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Work History</p>
@@ -263,11 +269,11 @@ export const About: React.FC = () => {
           </motion.article>
 
           <motion.article
-            initial={shouldReduceMotion ? false : { opacity: 0, x: 24 }}
-            whileInView={{ opacity: 1, x: 0 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, x: isMobile ? 0 : 20, y: isMobile ? revealDistance : 0 }}
+            whileInView={{ opacity: 1, x: 0, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.6 }}
-            whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+            transition={{ duration }}
+            whileHover={canHover ? { y: -4 } : undefined}
             className="about-info-card rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-7"
           >
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Services & Bookings</p>
