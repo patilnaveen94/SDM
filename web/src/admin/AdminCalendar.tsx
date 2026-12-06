@@ -331,8 +331,8 @@ export const AdminCalendar: React.FC<{ orders: Order[] }> = ({ orders }) => {
           <h2 className="text-lg font-semibold tracking-tight text-white">Bookings &amp; gear calendar</h2>
           <p className="mt-1 text-xs text-gray-500">Track bookings, returns, payments, and partial returns</p>
         </div>
-        <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end">
-          <div role="group" aria-label="Calendar view" className="calendar-view-toggle inline-flex rounded-xl border border-white/10 bg-black/10 p-1">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+          <div role="group" aria-label="Calendar view" className="calendar-view-toggle grid w-full grid-cols-4 rounded-xl border border-white/10 bg-black/10 p-1 sm:inline-flex sm:w-auto">
             {([
               ['week', '1 week'],
               ['twoWeeks', '2 weeks'],
@@ -350,15 +350,15 @@ export const AdminCalendar: React.FC<{ orders: Order[] }> = ({ orders }) => {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={showToday} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:border-gold/40 hover:text-gold">
+          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:gap-2">
+            <button type="button" onClick={showToday} className="shrink-0 rounded-lg border border-white/10 px-2.5 py-2 text-xs text-gray-300 hover:border-gold/40 hover:text-gold sm:px-3">
               Today
             </button>
-            <button type="button" aria-label={`Previous ${viewMode === 'month' ? 'month' : viewMode === 'threeWeeks' ? '3 weeks' : viewMode === 'twoWeeks' ? '2 weeks' : 'week'}`} onClick={() => movePeriod(-1)} className="h-9 w-9 rounded-lg border border-white/10 text-gray-300 hover:border-gold/40 hover:text-gold">
+            <button type="button" aria-label={`Previous ${viewMode === 'month' ? 'month' : viewMode === 'threeWeeks' ? '3 weeks' : viewMode === 'twoWeeks' ? '2 weeks' : 'week'}`} onClick={() => movePeriod(-1)} className="h-9 w-9 shrink-0 rounded-lg border border-white/10 text-gray-300 hover:border-gold/40 hover:text-gold">
               ‹
             </button>
-            <h3 className="min-w-32 text-center text-sm font-semibold text-white sm:min-w-40">{periodTitle}</h3>
-            <button type="button" aria-label={`Next ${viewMode === 'month' ? 'month' : viewMode === 'threeWeeks' ? '3 weeks' : viewMode === 'twoWeeks' ? '2 weeks' : 'week'}`} onClick={() => movePeriod(1)} className="h-9 w-9 rounded-lg border border-white/10 text-gray-300 hover:border-gold/40 hover:text-gold">
+            <h3 className="calendar-period-title min-w-0 flex-1 break-words text-center text-[10px] font-semibold leading-tight text-white sm:flex-none sm:min-w-40 sm:text-sm">{periodTitle}</h3>
+            <button type="button" aria-label={`Next ${viewMode === 'month' ? 'month' : viewMode === 'threeWeeks' ? '3 weeks' : viewMode === 'twoWeeks' ? '2 weeks' : 'week'}`} onClick={() => movePeriod(1)} className="h-9 w-9 shrink-0 rounded-lg border border-white/10 text-gray-300 hover:border-gold/40 hover:text-gold">
               ›
             </button>
           </div>
