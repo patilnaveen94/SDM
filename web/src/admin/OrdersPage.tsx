@@ -10,6 +10,7 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { AdminIcon } from './AdminIcon';
 import { AdminPageHeading } from './AdminPageHeading';
+import { AdminOrderCard } from './AdminOrderCard';
 
 const DEFAULT_RENTAL_TIME = '10:00';
 
@@ -193,11 +194,13 @@ export const OrdersPage: React.FC = () => {
     }]);
   };
 
-  const updateItemQty = (gearId: string, qty: number) => {
+  const changeItemQty = (gearId: string, change: number) => {
     const item = gear.find(g => g.id === gearId);
     if (!item) return;
     const maxQty = getFormAvailable(item);
-    setSelectedItems(selectedItems.map(i => i.gearId === gearId ? { ...i, quantity: Math.min(Math.max(1, qty), maxQty) } : i));
+    setSelectedItems(current => current.map(selected => selected.gearId === gearId
+      ? { ...selected, quantity: Math.min(Math.max(1, selected.quantity + change), Math.max(1, maxQty)) }
+      : selected));
   };
 
   const removeItemFromOrder = (gearId: string) => {
@@ -464,14 +467,6 @@ export const OrdersPage: React.FC = () => {
 
   const handleSettle = (id: string) => { settleOrder(id); reload(); };
 
-  const statusConfig: Record<string, { bg: string; text: string; label: string }> = {
-    active: { bg: 'bg-green-500/10', text: 'text-green-400', label: 'Active' },
-    partially_returned: { bg: 'bg-orange-500/10', text: 'text-orange-300', label: 'Partially Returned' },
-    returned_pending_payment: { bg: 'bg-yellow-500/10', text: 'text-yellow-400', label: 'Pending Payment' },
-    overdue: { bg: 'bg-red-500/10', text: 'text-red-400', label: 'Overdue' },
-    settled: { bg: 'bg-gray-500/10', text: 'text-gray-400', label: 'Settled' },
-  };
-
   const inputCls = "w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:border-gold focus:outline-none transition-colors placeholder-gray-500";
 
   return (
@@ -691,13 +686,24 @@ export const OrdersPage: React.FC = () => {
                       </div>
                       {isSelected ? (
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          <input
-                            type="number" min={1} max={avail}
-                            value={isSelected.quantity}
-                            onChange={e => updateItemQty(g.id, Number(e.target.value))}
-                            className="w-14 px-2 py-1 bg-white/5 border border-white/10 rounded-lg text-white text-xs text-center"
-                          />
-                          <button onClick={() => removeItemFromOrder(g.id)} className="text-red-400 text-xs px-2">✕</button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => changeItemQty(g.id, -1)}
+                              disabled={isSelected.quantity <= 1}
+                              aria-label={`Decrease ${g.name} quantity`}
+                              className="h-7 w-7 rounded-lg border border-white/10 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                            >−</button>
+                            <span aria-label={`${g.name} quantity`} className="w-6 text-center text-xs text-white">{isSelected.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => changeItemQty(g.id, 1)}
+                              disabled={isSelected.quantity >= avail}
+                              aria-label={`Increase ${g.name} quantity`}
+                              className="h-7 w-7 rounded-lg border border-white/10 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                            >+</button>
+                          </div>
+                          <button type="button" onClick={() => removeItemFromOrder(g.id)} aria-label={`Remove ${g.name}`} className="text-red-400 text-xs px-2">✕</button>
                         </div>
                       ) : (
                         <button
@@ -740,7 +746,11 @@ export const OrdersPage: React.FC = () => {
                                     <span className="text-[10px] text-gray-500">Bundled with another camera</span>
                                   ) : selected ? (
                                     <div className="flex items-center gap-2">
-                                      <input type="number" min={1} max={available} value={selected.quantity} onChange={event => updateItemQty(accessory.id, Number(event.target.value))} aria-label={`${accessory.name} quantity`} className="w-14 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-center text-xs text-white" />
+                                      <div className="flex items-center gap-1">
+                                        <button type="button" onClick={() => changeItemQty(accessory.id, -1)} disabled={selected.quantity <= 1} aria-label={`Decrease ${accessory.name} quantity`} className="h-7 w-7 rounded-lg border border-white/10 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">−</button>
+                                        <span aria-label={`${accessory.name} quantity`} className="w-6 text-center text-xs text-white">{selected.quantity}</span>
+                                        <button type="button" onClick={() => changeItemQty(accessory.id, 1)} disabled={selected.quantity >= available} aria-label={`Increase ${accessory.name} quantity`} className="h-7 w-7 rounded-lg border border-white/10 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">+</button>
+                                      </div>
                                       {!selected.includedAddon && <button type="button" onClick={() => addBundleAccessory(camera.gearId, accessory.id)} className="text-[10px] text-blue-300">Bundle</button>}
                                       <button type="button" onClick={() => removeItemFromOrder(accessory.id)} aria-label={`Remove ${accessory.name}`} className="px-1 text-xs text-red-400">×</button>
                                     </div>
@@ -854,107 +864,89 @@ export const OrdersPage: React.FC = () => {
         <div className="space-y-3">
           {filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(order => {
             const isOverdue = order.type === 'rental'
-              && (order.status === 'active' || order.status === 'partially_returned')
-              && isOrderReturnOverdue(order);
-            const cfg = isOverdue ? statusConfig.overdue : statusConfig[order.status] || statusConfig.active;
+              && (order.status === 'active' || order.status === 'partially_returned' || order.status === 'overdue')
+              && (order.status === 'overdue' || isOrderReturnOverdue(order));
+            const emphasis = isOverdue
+              ? 'overdue'
+              : order.status === 'partially_returned'
+                ? 'partial'
+                : order.status === 'returned_pending_payment'
+                  ? 'payment'
+                  : order.status === 'settled'
+                    ? 'settled'
+                    : 'active';
 
             return (
-              <div key={order.id} className={`border rounded-2xl p-5 ${isOverdue ? 'bg-red-500/5 border-red-500/10' : 'bg-white/[0.03] border-white/5'}`}>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h3 className="text-white font-semibold">{order.customerName}</h3>
-                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase ${cfg.bg} ${cfg.text}`}>
-                        {isOverdue ? 'Overdue' : cfg.label}
+              <AdminOrderCard
+                key={order.id}
+                order={order}
+                emphasis={emphasis}
+                actions={
+                  <>
+                    <button onClick={() => setInvoiceOrder(order)} className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/20">
+                      <span className="inline-flex items-center gap-1.5"><AdminIcon name="billing" className="h-3.5 w-3.5" /> Invoice</span>
+                    </button>
+                    {isOrderEditable(order) && (
+                      <button onClick={() => openEditOrder(order)} className="rounded-lg border border-cyan-300/15 bg-cyan-300/[0.06] px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-300/10">
+                        Edit order
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteOrder(order)}
+                      disabled={Boolean(order.missingItems?.length)}
+                      title={order.missingItems?.length ? 'Resolve missing gear before deleting this order.' : 'Permanently delete this order.'}
+                      className="rounded-lg border border-red-400/15 bg-red-500/[0.06] px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Delete
+                    </button>
+                    {(order.status === 'active' || order.status === 'partially_returned') && (
+                      <button onClick={() => openPartialReturn(order)} className="rounded-lg bg-green-500/10 px-3 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20">
+                        {order.status === 'active' ? '✓ Record return' : 'Record more returned'}
+                      </button>
+                    )}
+                    {order.status === 'returned_pending_payment' && (
+                      <button onClick={() => handleSettle(order.id)} className="rounded-lg bg-gold/10 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/20">
+                        ₹ Record payment
+                      </button>
+                    )}
+                    {order.status === 'settled' && (
+                      <span className="rounded-lg bg-gray-500/5 px-3 py-2 text-xs text-gray-500">
+                        ✓ Completed {order.settledAt ? new Date(order.settledAt).toLocaleDateString('en-IN') : ''}
                       </span>
-                    </div>
-                    <p className="text-gray-500 text-xs mt-1">📞 {order.customerPhone} {order.customerEmail && `• ${order.customerEmail}`}</p>
-                    {(order.customerAadhaar || order.customerPan) && (
-                      <p className="text-gray-600 text-[10px] mt-0.5">
-                        {order.customerAadhaar && `Aadhaar: ••••${order.customerAadhaar.slice(-4)}`}
-                        {order.customerAadhaar && order.customerPan && ' | '}
-                        {order.customerPan && `PAN: ${order.customerPan}`}
-                      </p>
                     )}
-                    <p className="text-gray-400 text-xs mt-1">
-                      {order.items.map(i => `${i.gearName} ×${i.quantity}`).join(', ')}
-                    </p>
-                    {order.status === 'partially_returned' && (
-                      <div className="mt-2 rounded-lg border border-orange-400/10 bg-orange-500/5 p-2">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-orange-300">Still outstanding</p>
-                        <p className="mt-1 text-xs text-gray-300">{getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ') || 'None'}</p>
-                      </div>
-                    )}
-                    {(order.missingItems?.length || 0) > 0 && (
-                      <div className="mt-2 rounded-lg border border-red-400/10 bg-red-500/5 p-2">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-red-300">
-                          {order.status === 'partially_returned' ? 'Missing · order remains open' : 'Missing / written off'}
-                        </p>
-                        <p className="mt-1 text-xs text-gray-300">{order.missingItems?.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                        {order.missingNote && <p className="mt-1 text-[10px] text-gray-500">Follow-up note: {order.missingNote}</p>}
-                      </div>
-                    )}
-                    {(order.partialReturns || []).map((entry, index) => (
-                      <p key={`${entry.returnedAt}-${index}`} className="mt-1 text-[10px] text-gray-500">
-                        Received {new Date(entry.returnedAt).toLocaleString('en-IN')}: {entry.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}{entry.lateReturnCharge ? ` · Late fee ₹${entry.lateReturnCharge.toLocaleString('en-IN')} (${formatLateDuration(entry.lateHours || 0)} late)` : ''} · Note: {entry.note}
-                      </p>
-                    ))}
-                    {order.notes && <p className="text-gray-600 text-xs mt-1 italic">Note: {order.notes}</p>}
+                  </>
+                }
+              >
+                {(order.customerAadhaar || order.customerPan) && (
+                  <p className="text-[10px] text-gray-500">
+                    {order.customerAadhaar && `Aadhaar: ••••${order.customerAadhaar.slice(-4)}`}
+                    {order.customerAadhaar && order.customerPan && ' · '}
+                    {order.customerPan && `PAN: ${order.customerPan}`}
+                  </p>
+                )}
+                {order.status === 'partially_returned' && (
+                  <div className="mt-2 rounded-xl border border-orange-400/10 bg-orange-500/5 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-orange-200">Still outstanding</p>
+                    <p className="mt-1 text-xs text-gray-300">{getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ') || 'None'}</p>
                   </div>
-                  <div className="text-left sm:text-right sm:flex-shrink-0">
-                    <p className="text-gold font-bold text-lg">₹{order.totalAmount.toLocaleString()}</p>
-                    <p className={`mt-1 text-[10px] ${order.paymentStatus === 'paid' ? 'text-green-400' : 'text-amber-300'}`}>
-                      {order.paymentStatus === 'paid' ? 'Paid in full' : `Balance ₹${Math.max(0, order.totalAmount - (order.amountPaid || 0)).toLocaleString('en-IN')}`}
+                )}
+                {(order.missingItems?.length || 0) > 0 && (
+                  <div className="mt-2 rounded-xl border border-red-400/10 bg-red-500/5 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-red-200">
+                      {order.status === 'partially_returned' ? 'Missing · order remains open' : 'Missing / written off'}
                     </p>
-                    <p className="text-[10px] text-gray-500 mt-1">
-                      {order.startDate}{order.startTime ? ` ${order.startTime}` : ''} →<br />
-                      {order.endDate}{order.endTime ? ` ${order.endTime}` : ''}
-                    </p>
-                    <p className="text-[10px] text-gray-600">{order.days} {order.rentalHoursPerPeriod ? 'hire period' : 'day'}{order.days > 1 ? 's' : ''}</p>
+                    <p className="mt-1 text-xs text-gray-300">{order.missingItems?.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
+                    {order.missingNote && <p className="mt-1 text-[10px] text-gray-500">Follow-up note: {order.missingNote}</p>}
                   </div>
-                </div>
-
-                {/* Actions */}
-                <div className="flex gap-2 mt-4 pt-3 border-t border-white/5 flex-wrap">
-                  <button onClick={() => setInvoiceOrder(order)} className="px-4 py-2 rounded-lg bg-blue-500/10 text-blue-300 text-xs font-bold hover:bg-blue-500/20 transition-colors">
-                    View / Download Invoice
-                  </button>
-                  {isOrderEditable(order) && (
-                    <button onClick={() => openEditOrder(order)} className="rounded-lg border border-cyan-300/15 bg-cyan-300/[0.06] px-4 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-300/10">
-                      Edit Order
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteOrder(order)}
-                    disabled={Boolean(order.missingItems?.length)}
-                    title={order.missingItems?.length ? 'Resolve missing gear before deleting this order.' : 'Permanently delete this order.'}
-                    className="rounded-lg border border-red-400/15 bg-red-500/[0.06] px-4 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Delete Order
-                  </button>
-                  {order.status === 'active' && (
-                    <button onClick={() => openPartialReturn(order)} className="px-4 py-2 rounded-lg bg-green-500/10 text-green-400 text-xs font-bold hover:bg-green-500/20 transition-colors">
-                      ✓ Record Return
-                    </button>
-                  )}
-                  {order.status === 'partially_returned' && (
-                    <button onClick={() => openPartialReturn(order)} className="px-4 py-2 rounded-lg bg-orange-500/10 text-orange-300 text-xs font-bold hover:bg-orange-500/20 transition-colors">
-                      Record More Returned Items
-                    </button>
-                  )}
-                  {order.status === 'returned_pending_payment' && (
-                    <button onClick={() => handleSettle(order.id)} className="px-4 py-2 rounded-lg bg-gold/10 text-gold text-xs font-bold hover:bg-gold/20 transition-colors">
-                      💰 Order Settled
-                    </button>
-                  )}
-                  {order.status === 'settled' && (
-                    <span className="px-4 py-2 rounded-lg bg-gray-500/5 text-gray-500 text-xs">
-                      ✓ Completed {order.settledAt ? new Date(order.settledAt).toLocaleDateString('en-IN') : ''}
-                    </span>
-                  )}
-                </div>
-              </div>
+                )}
+                {(order.partialReturns || []).map((entry, index) => (
+                  <p key={`${entry.returnedAt}-${index}`} className="mt-2 text-[10px] leading-5 text-gray-500">
+                    Received {new Date(entry.returnedAt).toLocaleString('en-IN')}: {entry.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}{entry.lateReturnCharge ? ` · Late fee ₹${entry.lateReturnCharge.toLocaleString('en-IN')} (${formatLateDuration(entry.lateHours || 0)} late)` : ''} · Note: {entry.note}
+                  </p>
+                ))}
+                {order.notes && <p className="mt-2 text-xs italic text-gray-500">Note: {order.notes}</p>}
+              </AdminOrderCard>
             );
           })}
         </div>

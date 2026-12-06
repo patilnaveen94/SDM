@@ -12,6 +12,7 @@ import { UpdatesPage } from './admin/UpdatesPage';
 import { MediaPage } from './admin/MediaPage';
 import { PartnersPage } from './admin/PartnersPage';
 import { TestimonialsPage } from './admin/TestimonialsPage';
+import { BillingSettingsPage } from './admin/BillingSettingsPage';
 
 const AdminPwaSetup: React.FC = () => {
   const { pathname } = useLocation();
@@ -102,6 +103,7 @@ const App: React.FC = () => {
           <Route path="/admin/media" element={<MediaPage />} />
           <Route path="/admin/testimonials" element={<TestimonialsPage />} />
           <Route path="/admin/partners" element={<PartnersPage />} />
+          <Route path="/admin/billing" element={<BillingSettingsPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

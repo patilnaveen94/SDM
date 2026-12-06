@@ -2,6 +2,7 @@ import React from 'react';
 import { businessInfo } from '../assetsConfig';
 import { calculateOrderTotal, getLateReturnFees, getOrderAmountPaid, getOrderBalance, Order } from '../store/dataStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { getBillingProfile } from '../store/billingProfileStore';
 
 interface InvoiceModalProps {
   order: Order;
@@ -10,6 +11,7 @@ interface InvoiceModalProps {
 
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) => {
   useBodyScrollLock(true);
+  const billingProfile = getBillingProfile();
   const subtotal = calculateOrderTotal(order.items, order.days);
   const discount = order.discountAmount || 0;
   const lateReturnFees = getLateReturnFees(order);
@@ -39,7 +41,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
         <section className="invoice-print relative overflow-hidden rounded-xl bg-white text-gray-900 shadow-2xl">
           <div className="document-brand-watermark" aria-hidden="true">
             <span className="brand-logo-crop rounded-2xl">
-              <img src="/sdm-productions-logo.png" alt="" className="h-full w-full object-cover" />
+              <img src={billingProfile.invoiceLogoUrl || '/sdm-productions-logo.png'} alt="" className="h-full w-full object-cover" />
             </span>
           </div>
           <div className="h-2 bg-gradient-to-r from-blue-950 via-blue-700 to-amber-400" />
@@ -48,16 +50,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
               <div>
                 <div className="mb-4 flex items-center gap-3">
                   <span className="brand-logo-crop h-12 w-14 rounded-xl border border-blue-950/10 shadow-sm">
-                    <img src="/sdm-productions-logo.png" alt="SDM Productions logo" className="h-full w-full object-cover" />
+                    <img src={billingProfile.invoiceLogoUrl || '/sdm-productions-logo.png'} alt={`${billingProfile.businessName} logo`} className="h-full w-full object-cover" />
                   </span>
                   <div>
-                    <p className="text-xl font-bold tracking-tight text-gray-950">{businessInfo.name}</p>
+                    <p className="text-xl font-bold tracking-tight text-gray-950">{billingProfile.businessName}</p>
+                    {billingProfile.legalName && billingProfile.legalName !== billingProfile.businessName && (
+                      <p className="text-xs text-gray-600">Legal name: {billingProfile.legalName}</p>
+                    )}
                     <p className="text-xs font-medium text-blue-800">{businessInfo.tagline}</p>
                   </div>
                 </div>
-                <p className="text-sm text-gray-600">{businessInfo.address}</p>
-                <p className="text-sm text-gray-600">Call +91 {businessInfo.phone} <span className="px-1 text-gray-300">|</span> WhatsApp +91 {businessInfo.whatsapp}</p>
-                <p className="text-sm text-gray-600">{businessInfo.email}</p>
+                <p className="text-sm text-gray-600">{billingProfile.address}</p>
+                <p className="text-sm text-gray-600">State: {billingProfile.state}</p>
+                {billingProfile.gstin && <p className="text-sm font-semibold text-gray-700">GSTIN: {billingProfile.gstin}</p>}
+                <p className="text-sm text-gray-600">Call {billingProfile.phone} <span className="px-1 text-gray-300">|</span> WhatsApp {billingProfile.whatsapp}</p>
+                <p className="text-sm text-gray-600">{billingProfile.email}</p>
               </div>
               <div className="sm:text-right">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-800">Customer copy</p>
@@ -162,7 +169,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
 
             <footer className="mt-8 flex flex-col items-center justify-between gap-6 border-t border-gray-200 pt-6 sm:flex-row">
               <div className="text-center text-xs text-gray-500 sm:text-left">
-                <p className="font-semibold text-gray-700">Thank you for choosing {businessInfo.name}.</p>
+                <p className="font-semibold text-gray-700">Thank you for choosing {billingProfile.businessName}.</p>
                 <p className="mt-1">This invoice was generated electronically.</p>
               </div>
               <div className="sdm-invoice-seal" role="img" aria-label="SDM Camera and Solutions, Bengaluru, verified business seal">

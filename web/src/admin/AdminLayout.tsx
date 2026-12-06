@@ -17,6 +17,7 @@ const navItems: { label: string; path: string; icon: AdminIconName }[] = [
   { label: 'Testimonials', path: '/admin/testimonials', icon: 'testimonials' },
   { label: 'Media', path: '/admin/media', icon: 'media' },
   { label: 'Partners', path: '/admin/partners', icon: 'partners' },
+  { label: 'Billing Details', path: '/admin/billing', icon: 'billing' },
   { label: 'View Site', path: '/', icon: 'site' },
 ];
 
@@ -96,6 +97,9 @@ export const AdminLayout: React.FC = () => {
         ))}
       </nav>
       <div className="admin-sidebar-footer p-3">
+        <div className="mb-3 flex justify-center">
+          <ThemeToggle />
+        </div>
         <button onClick={handleLogout} className="w-full rounded-xl border border-white/5 px-4 py-2.5 text-sm text-gray-400 transition-all hover:border-rose-400/20 hover:bg-rose-500/5 hover:text-red-400">
           Sign Out
         </button>
@@ -123,7 +127,6 @@ export const AdminLayout: React.FC = () => {
         <span className="text-sm font-heading font-bold text-gold">
           SDM Admin
         </span>
-        <ThemeToggle compact />
         <button onClick={handleLogout} className="text-xs text-gray-400">Logout</button>
       </div>
 
@@ -140,9 +143,6 @@ export const AdminLayout: React.FC = () => {
       {/* Main content */}
       <main className="admin-content min-h-screen px-4 pb-24 pt-16 sm:p-6 sm:pb-24 lg:ml-64 lg:p-8">
         {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{actionError}</p>}
-        <div className="mb-4 hidden justify-end lg:mb-5 lg:flex">
-          <ThemeToggle />
-        </div>
         <AdminInstallButton />
         <div key={location.pathname} className="admin-page-transition">
           <Outlet />

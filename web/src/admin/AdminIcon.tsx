@@ -10,6 +10,7 @@ export type AdminIconName =
   | 'testimonials'
   | 'media'
   | 'partners'
+  | 'billing'
   | 'site'
   | 'plus'
   | 'download'
@@ -72,6 +73,12 @@ const iconShapes: Record<AdminIconName, React.ReactNode> = {
     <>
       <circle cx="9" cy="8" r="3" />
       <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20" />
+    </>
+  ),
+  billing: (
+    <>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h4" />
     </>
   ),
   site: (

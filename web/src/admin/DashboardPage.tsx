@@ -26,6 +26,7 @@ import { AdminCalendar } from './AdminCalendar';
 import { AdminIcon } from './AdminIcon';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { AdminOrderCard } from './AdminOrderCard';
 
 interface DetailRow {
   title: string;
@@ -270,15 +271,15 @@ export const DashboardPage: React.FC = () => {
             <h1 className="text-2xl font-heading font-bold tracking-tight text-white sm:text-3xl">Good {today.getHours() < 12 ? 'morning' : today.getHours() < 17 ? 'afternoon' : 'evening'}, Admin</h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Here’s your business at a glance. Review today’s gear movements, bookings, and customer activity.</p>
           </div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-48">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
             <button
               onClick={createBlankQuotation}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:-translate-y-0.5 hover:from-cyan-200 hover:to-sky-300"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:border-cyan-200/40 hover:bg-cyan-300/[0.14]"
             >
-              <AdminIcon name="plus" className="h-4 w-4" /> Create Quotation
+              <AdminIcon name="plus" className="h-4 w-4" /> Quotation
             </button>
-            <Link to="/admin/orders" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.12]">
-              <AdminIcon name="orders" className="h-4 w-4" /> Manage Orders
+            <Link to="/admin/orders" className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-gray-200 transition hover:border-white/20 hover:bg-white/[0.08]">
+              <AdminIcon name="orders" className="h-4 w-4" /> Orders
             </Link>
           </div>
         </div>
@@ -337,11 +338,13 @@ export const DashboardPage: React.FC = () => {
           <h2 className="text-lg font-semibold text-red-400 mb-4">⚠️ Overdue — Item Not Returned</h2>
           <div className="space-y-3">
             {overdueOrders.map(order => (
-              <div key={order.id} className="bg-red-500/5 border border-red-500/10 rounded-xl p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-white font-medium text-sm">{order.customerName} <span className="text-gray-500">• {order.customerPhone}</span></p>
-                  <p className="text-gray-400 text-xs mt-1">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  <p className="text-red-400 text-[10px] mt-1">
+              <AdminOrderCard
+                key={order.id}
+                order={order}
+                emphasis="overdue"
+                actions={<button onClick={() => handleReceiveItem(order.id)} className="rounded-lg bg-green-500/10 px-3 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20">✓ Record return</button>}
+              >
+                <p className="text-xs font-medium text-rose-200">
                     Due: {order.endDate}{order.endTime ? ` ${order.endTime}` : ''} · {(() => {
                       const overdueMinutes = Math.max(1, Math.floor((Date.now() - getOrderReturnDeadline(order).getTime()) / 60000));
                       const overdueDays = Math.floor(overdueMinutes / 1440);
@@ -353,10 +356,8 @@ export const DashboardPage: React.FC = () => {
                         remainingMinutes ? `${remainingMinutes} min` : '',
                       ].filter(Boolean).join(' ') + ' overdue';
                     })()}
-                  </p>
-                </div>
-                <button onClick={() => handleReceiveItem(order.id)} className="px-4 py-2 rounded-lg bg-green-500/10 text-green-400 text-xs font-bold hover:bg-green-500/20 transition-colors whitespace-nowrap">✓ Item Received</button>
-              </div>
+                </p>
+              </AdminOrderCard>
             ))}
           </div>
         </div>
@@ -370,14 +371,18 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="space-y-3">
             {missingFollowUps.map(order => (
-              <div key={order.id} className="flex flex-col gap-3 rounded-xl border border-red-500/10 bg-white/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium text-white">{order.customerName} <span className="text-gray-500">· {order.customerPhone}</span></p>
-                  <p className="mt-1 text-xs text-gray-400">Still out: {getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  {order.missingNote && <p className="mt-1 text-xs text-red-300">Last note: {order.missingNote}</p>}
+              <AdminOrderCard
+                key={order.id}
+                order={order}
+                emphasis="missing"
+                actions={<button onClick={() => handleReceiveItem(order.id)} className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/20">Record follow-up</button>}
+              >
+                <div className="rounded-xl border border-rose-400/10 bg-rose-500/[0.04] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-rose-200">Still out</p>
+                  <p className="mt-1 text-xs text-gray-300">{getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
+                  {order.missingNote && <p className="mt-1 text-xs text-rose-200">Last note: {order.missingNote}</p>}
                 </div>
-                <button onClick={() => handleReceiveItem(order.id)} className="rounded-lg bg-red-500/10 px-4 py-2 text-xs font-bold text-red-400 transition-colors hover:bg-red-500/20">Record follow-up</button>
-              </div>
+              </AdminOrderCard>
             ))}
           </div>
         </section>
@@ -388,14 +393,14 @@ export const DashboardPage: React.FC = () => {
           <h2 className="text-lg font-semibold text-yellow-400 mb-4">💳 Pending Payments — Items Returned</h2>
           <div className="space-y-3">
             {pendingPayment.map(order => (
-              <div key={order.id} className="bg-yellow-500/5 border border-yellow-500/10 rounded-xl p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-white font-medium text-sm">{order.customerName} <span className="text-gray-500">• {order.customerPhone}</span></p>
-                  <p className="text-gray-400 text-xs mt-1">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  <p className="text-yellow-400 text-xs mt-1">Balance due: ₹{getOrderBalance(order).toLocaleString('en-IN')} ({order.days} days)</p>
-                </div>
-                <button onClick={() => handleSettle(order.id)} className="px-4 py-2 rounded-lg bg-gold/10 text-gold text-xs font-bold hover:bg-gold/20 transition-colors">💰 Payment Received</button>
-              </div>
+              <AdminOrderCard
+                key={order.id}
+                order={order}
+                emphasis="payment"
+                actions={<button onClick={() => handleSettle(order.id)} className="rounded-lg bg-gold/10 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/20">₹ Record payment</button>}
+              >
+                <p className="text-xs text-violet-200">Payment pending · {order.days} hire day{order.days === 1 ? '' : 's'}</p>
+              </AdminOrderCard>
             ))}
           </div>
         </div>
@@ -408,14 +413,12 @@ export const DashboardPage: React.FC = () => {
         ) : (
           <div className="space-y-3">
             {generalActiveOrders.map(order => (
-              <div key={order.id} className="bg-white/[0.03] border border-white/5 rounded-xl p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-white font-medium text-sm">{order.customerName} <span className="text-gray-500">• {order.customerPhone}</span></p>
-                  <p className="text-gray-400 text-xs mt-1">{order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  <p className="text-gray-500 text-[10px] mt-1">{order.startDate} → {order.endDate} ({order.days} days) • ₹{order.totalAmount.toLocaleString('en-IN')}</p>
-                </div>
-                <button onClick={() => handleReceiveItem(order.id)} className="px-4 py-2 rounded-lg bg-green-500/10 text-green-400 text-xs font-bold hover:bg-green-500/20 transition-colors whitespace-nowrap">✓ Item Received</button>
-              </div>
+              <AdminOrderCard
+                key={order.id}
+                order={order}
+                emphasis={order.status === 'partially_returned' ? 'partial' : 'active'}
+                actions={<button onClick={() => handleReceiveItem(order.id)} className="rounded-lg bg-green-500/10 px-3 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20">✓ Record return</button>}
+              />
             ))}
           </div>
         )}

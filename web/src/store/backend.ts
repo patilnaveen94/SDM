@@ -8,6 +8,7 @@ const PRIVATE_STATE_KEYS = [
   'sdm_quotations',
   'sdm_partners',
   'sdm_media_config',
+  'sdm_billing_profile',
 ] as const;
 const QUOTE_REQUESTS_KEY = 'sdm_quote_requests';
 const LEGACY_BACKUP_KEY = 'sdm_pre_supabase_state';
@@ -289,7 +290,7 @@ export async function importLegacyStateBackup(): Promise<void> {
   const backup = JSON.parse(raw) as Record<string, unknown>;
   const entries = PRIVATE_STATE_KEYS.map(key => ({
     key,
-    data: backup[key] ?? (key === 'sdm_media_config' ? {} : []),
+    data: backup[key] ?? (key === 'sdm_media_config' || key === 'sdm_billing_profile' ? {} : []),
   }));
   const quoteRequests = backup[QUOTE_REQUESTS_KEY] || [];
   const client = getSupabaseClient();
