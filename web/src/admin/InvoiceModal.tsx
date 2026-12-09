@@ -92,8 +92,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">Bill to</p>
                 <p className="font-semibold text-gray-950">{order.customerName}</p>
-                <p className="text-sm text-gray-600">{order.customerPhone}</p>
-                {order.customerEmail && <p className="text-sm text-gray-600">{order.customerEmail}</p>}
+                {[order.customerPhone, ...(order.additionalPhoneNumbers || [])].filter(Boolean).map((phone, index) => (
+                  <p key={`phone-${index}`} className="text-sm text-gray-600">{phone}</p>
+                ))}
+                {[order.customerEmail, ...(order.additionalEmailAddresses || [])].filter(Boolean).map((email, index) => (
+                  <p key={`email-${index}`} className="text-sm text-gray-600">{email}</p>
+                ))}
               </div>
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:text-right">
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500">Order details</p>

@@ -48,9 +48,7 @@ export const BillingSettingsPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        icon="billing"
         title="Billing Details"
-        description="Set the business and GST registration details printed on customer invoices."
       />
 
       {saved && <p role="status" className="mb-4 rounded-xl border border-green-500/20 bg-green-500/10 px-4 py-3 text-sm text-green-300">{saved}</p>}

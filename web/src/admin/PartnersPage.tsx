@@ -63,11 +63,9 @@ export const PartnersPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        icon="partners"
         title="Associated Partners"
-        description="Manage the brands shown in the public partners section."
         action={(
-          <button onClick={openCreate} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+          <button onClick={openCreate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light">
             <AdminIcon name="plus" className="h-4 w-4" /> Add partner
           </button>
         )}
@@ -116,7 +114,7 @@ export const PartnersPage: React.FC = () => {
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {partners.map(p => (
-            <div key={p.id} className={`rounded-2xl border p-5 transition-all ${p.active ? 'bg-white/[0.03] border-white/5' : 'bg-white/[0.01] border-white/3 opacity-50'}`}>
+            <div key={p.id} className={`admin-record-card rounded-2xl p-5 ${p.active ? '' : 'opacity-50'}`}>
               <div className="flex items-start gap-4">
                 {p.logo ? (
                   <img src={p.logo} alt={p.name} className="h-12 w-12 object-contain rounded-xl bg-white/5 p-1 flex-shrink-0" onError={e => (e.currentTarget.style.display = 'none')} />
@@ -130,7 +128,7 @@ export const PartnersPage: React.FC = () => {
                   <p className="text-gray-600 text-[10px] mt-2">Order: {p.displayOrder}</p>
                 </div>
               </div>
-              <div className="flex gap-2 mt-4 pt-3 border-t border-white/5">
+              <div className="admin-list-actions mt-4 flex gap-2 border-t border-white/5 pt-3">
                 <button onClick={() => toggleActive(p)} className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${p.active ? 'bg-green-500/10 text-green-400 hover:bg-green-500/20' : 'bg-white/5 text-gray-500 hover:bg-white/10'}`}>
                   {p.active ? '● Visible' : '○ Hidden'}
                 </button>

@@ -62,9 +62,7 @@ export const MediaPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        icon="media"
         title="Media & Content"
-        description="Manage the images and videos displayed across the website."
       />
 
       {saved && <div className="mb-4 px-4 py-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm">{saved}</div>}
@@ -145,7 +143,7 @@ export const MediaPage: React.FC = () => {
         {/* Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {config.portfolioItems.map(item => (
-            <div key={item.id} className="relative group rounded-xl overflow-hidden aspect-square bg-dark-surface">
+            <div key={item.id} className="admin-record-card relative group aspect-square overflow-hidden rounded-xl">
               <img src={item.thumbnail} alt={item.title} className="h-full w-full bg-black/20 p-1 object-contain" />
               <div className="absolute inset-0 bg-obsidian/0 group-hover:bg-obsidian/70 transition-all flex items-center justify-center opacity-0 group-hover:opacity-100">
                 <button onClick={() => handleDeletePortfolio(item.id)} className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-400 text-xs font-bold">Delete</button>

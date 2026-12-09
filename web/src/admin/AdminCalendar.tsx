@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getOrderBalance, isFutureOrderStart, isOrderReturnOverdue, Order } from '../store/dataStore';
+import { getOrderBalance, getOrderPayments, getOrderPaymentDateKey, isFutureOrderStart, isOrderReturnOverdue, Order } from '../store/dataStore';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
@@ -59,11 +59,11 @@ function isFullyReturned(order: Order): boolean {
 }
 
 function getPartialCollectionsOnDate(order: Order, date: string): NonNullable<Order['paymentHistory']> {
-  const payments = [...(order.paymentHistory || [])].sort((first, second) => first.paidAt.localeCompare(second.paidAt));
+  const payments = [...getOrderPayments(order)].sort((first, second) => first.paidAt.localeCompare(second.paidAt));
   let collected = 0;
   return payments.filter(payment => {
     collected += payment.amount;
-    return payment.paidAt.slice(0, 10) === date && collected < order.totalAmount;
+    return getOrderPaymentDateKey(payment.paidAt) === date && collected < order.totalAmount;
   });
 }
 
@@ -71,9 +71,10 @@ function getDayActivities(orders: Order[], date: string): DayActivity[] {
   return orders.flatMap(order => {
     const booked = order.startDate <= date && order.endDate >= date;
     const gearOut = order.type === 'rental' && order.startDate === date;
-    const dueBack = order.type === 'rental' && order.endDate === date;
+    const dueBack = order.type === 'rental' && order.endDate === date && order.deliveryStatus !== 'pending';
     const today = formatDateKey(new Date());
     const hasOutstandingGear = (order.status === 'active' || order.status === 'partially_returned' || order.status === 'overdue')
+      && order.deliveryStatus !== 'pending'
       && !isFullyReturned(order);
     const overdueReturn = order.type === 'rental'
       && hasOutstandingGear
@@ -97,9 +98,9 @@ function getDayActivities(orders: Order[], date: string): DayActivity[] {
       });
     }
     const paymentDueDate = order.returnedAt?.slice(0, 10) || order.endDate;
-    const paymentDue = paymentDueDate === date && getOrderBalance(order) > 0;
-    const payments = (order.paymentHistory || [])
-      .filter(payment => payment.paidAt.slice(0, 10) === date);
+    const paymentDue = order.deliveryStatus !== 'pending' && paymentDueDate === date && getOrderBalance(order) > 0;
+    const payments = getOrderPayments(order)
+      .filter(payment => getOrderPaymentDateKey(payment.paidAt) === date);
     const partialCollections = getPartialCollectionsOnDate(order, date);
 
     return booked || gearOut || dueBack || overdueReturn || paymentDue || returnedItems.length || payments.length
@@ -180,6 +181,8 @@ const OrderActivityCard: React.FC<{ activity: DayActivity }> = ({ activity }) =>
         ? 'Overdue · gear not fully returned'
         : order.status === 'partially_returned'
           ? 'Partially returned · still in progress'
+          : order.deliveryStatus === 'pending'
+            ? 'Advance booking · awaiting delivery'
           : isFutureOrderStart(order)
             ? 'Upcoming · not started'
             : 'In progress · gear not fully returned';
@@ -196,33 +199,33 @@ const OrderActivityCard: React.FC<{ activity: DayActivity }> = ({ activity }) =>
           {formatDate(order.startDate)}{order.startTime ? ` ${order.startTime}` : ''} – {formatDate(order.endDate)}{order.endTime ? ` ${order.endTime}` : ''} · {order.status.replace(/_/g, ' ')}
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <span className={`rounded-full px-2 py-1 text-[10px] ${order.status === 'settled' ? 'bg-green-400/10 text-green-200' : overdue ? 'bg-red-400/10 text-red-200' : order.status === 'partially_returned' ? 'bg-orange-400/10 text-orange-200' : 'bg-yellow-400/10 text-yellow-200'}`}>
+          <span className={`admin-badge ${order.deliveryStatus === 'pending' ? 'bg-blue-400/10 text-blue-200' : order.status === 'settled' ? 'bg-green-400/10 text-green-200' : overdue ? 'bg-red-400/10 text-red-200' : order.status === 'partially_returned' ? 'bg-orange-400/10 text-orange-200' : 'bg-yellow-400/10 text-yellow-200'}`}>
             {fulfillment}
           </span>
-          <span className={`rounded-full px-2 py-1 text-[10px] ${paymentDue ? 'bg-red-400/10 text-red-200' : balance > 0 ? 'bg-violet-400/10 text-violet-200' : 'bg-green-400/10 text-green-200'}`}>
+          <span className={`admin-badge ${paymentDue ? 'bg-red-400/10 text-red-200' : balance > 0 ? 'bg-violet-400/10 text-violet-200' : 'bg-green-400/10 text-green-200'}`}>
             {balance > 0 ? `${paymentDue ? 'Payment due' : 'Balance outstanding'} · ₹${balance.toLocaleString('en-IN')}` : 'Payment complete'}
           </span>
         </div>
       </div>
       <div className="mt-2 flex shrink-0 flex-wrap gap-1.5 sm:mt-0 sm:justify-end">
-        {booked && order.startDate === date && <span className="rounded-full bg-blue-400/10 px-2 py-1 text-[10px] text-blue-200">{gearOut ? 'Delivery' : 'Event starts'}</span>}
-        {dueBack && <span className="rounded-full bg-green-400/10 px-2 py-1 text-[10px] text-green-200">Due back</span>}
+        {booked && order.startDate === date && <span className="admin-badge bg-blue-400/10 text-blue-200">{order.type === 'rental' ? order.deliveryStatus === 'pending' ? 'Reserved delivery' : 'Delivery' : 'Event starts'}</span>}
+        {dueBack && <span className="admin-badge bg-green-400/10 text-green-200">Due back</span>}
         {returnedItems.length > 0 && (
-          <span className={`rounded-full px-2 py-1 text-[10px] ${partialReturnCount > 0 ? 'bg-amber-400/10 text-amber-200' : 'bg-emerald-400/10 text-emerald-200'}`}>
+          <span className={`admin-badge ${partialReturnCount > 0 ? 'bg-amber-400/10 text-amber-200' : 'bg-emerald-400/10 text-emerald-200'}`}>
             {partialReturnCount > 0 ? 'Partial return' : 'Received'}: {returnedItems.join(', ')}
           </span>
         )}
         {partialCollections.map((payment, index) => (
-          <span key={`partial-${payment.paidAt}-${index}`} className="rounded-full bg-cyan-400/10 px-2 py-1 text-[10px] text-cyan-200">
+          <span key={`partial-${payment.paidAt}-${index}`} className="admin-badge bg-cyan-400/10 text-cyan-200">
             Partial collection · ₹{payment.amount.toLocaleString('en-IN')}
           </span>
         ))}
         {payments.filter(payment => !partialCollections.includes(payment)).map((payment, index) => (
-          <span key={`${payment.paidAt}-${index}`} className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200">
+          <span key={`${payment.paidAt}-${index}`} className="admin-badge bg-emerald-400/10 text-emerald-200">
             Payment received · ₹{payment.amount.toLocaleString('en-IN')}
           </span>
         ))}
-        <Link to="/admin/orders" className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-gray-300 hover:border-gold/40 hover:text-gold">View orders</Link>
+        <Link to="/admin/orders" className="admin-badge border border-white/10 text-gray-300 hover:border-gold/40 hover:text-gold">View orders</Link>
       </div>
     </article>
   );

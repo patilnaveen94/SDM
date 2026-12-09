@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { getGearInventoryBreakdown, getLateReturnFees, getOrderBalance, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
+import { getGearInventoryBreakdown, getLateReturnFees, getOrderBalance, getOrderPayments, getOrderPaymentDateKey, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
 import { AdminIcon } from './AdminIcon';
+import { AdminMetricCard } from './AdminMetricCard';
 import { AdminPageHeading } from './AdminPageHeading';
 
 type ReportPeriod = 'week' | 'month' | 'custom';
@@ -86,14 +87,11 @@ export const ReportsPage: React.FC = () => {
   const convertedInquiries = periodInquiries.filter(request => Boolean(request.convertedOrderId));
   const closedInquiries = periodInquiries.filter(request => !request.convertedOrderId && request.status === 'closed');
   const openInquiries = periodInquiries.filter(request => !request.convertedOrderId && request.status !== 'closed');
-  const collections = allOrders.flatMap(order => {
-    const payments = order.paymentHistory || (order.paymentStatus === 'paid' && order.settledAt
-      ? [{ amount: order.totalAmount, paidAt: order.settledAt }]
-      : []);
-    return payments
-      .filter(payment => payment.paidAt.slice(0, 10) >= startDate && payment.paidAt.slice(0, 10) <= endDate)
-      .map(payment => ({ order, payment }));
-  });
+  const collections = allOrders.flatMap(order =>
+    getOrderPayments(order)
+      .filter(payment => getOrderPaymentDateKey(payment.paidAt) >= startDate && getOrderPaymentDateKey(payment.paidAt) <= endDate)
+      .map(payment => ({ order, payment })),
+  );
   const collectedAmount = collections.reduce((sum, entry) => sum + entry.payment.amount, 0);
   const estimatedCollection = periodOrders.reduce((sum, order) => sum + order.totalAmount - getLateReturnFees(order), 0);
   const totalDiscount = periodOrders.reduce((sum, order) => sum + (order.discountAmount || 0), 0);
@@ -249,21 +247,19 @@ export const ReportsPage: React.FC = () => {
   };
 
   const statCards = [
-    { label: 'Estimated collection', value: formatCurrency(estimatedCollection), description: 'Total net value of orders created in period', color: 'text-blue-300' },
-    { label: 'Payments collected', value: formatCurrency(collectedAmount), description: 'Payments received in period', color: 'text-green-400' },
-    { label: 'Total discounts given', value: formatCurrency(totalDiscount), description: 'Discounts on orders created in period', color: 'text-purple-300' },
-    { label: 'Late return fees', value: formatCurrency(periodLateReturnFees), description: 'Fees approved on returns recorded in period', color: 'text-orange-300' },
-    { label: 'Pending collection', value: formatCurrency(pendingCollection), description: `${pendingOrders.length} unpaid order(s), across all dates`, color: 'text-amber-300' },
+    { label: 'Estimated collection', value: formatCurrency(estimatedCollection), detail: 'Total net value of orders created in period', tone: 'info' as const },
+    { label: 'Payments collected', value: formatCurrency(collectedAmount), detail: 'Payments received in period', tone: 'success' as const },
+    { label: 'Total discounts given', value: formatCurrency(totalDiscount), detail: 'Discounts on orders created in period', tone: 'primary' as const },
+    { label: 'Late return fees', value: formatCurrency(periodLateReturnFees), detail: 'Fees approved on returns recorded in period', tone: 'warning' as const },
+    { label: 'Pending collection', value: formatCurrency(pendingCollection), detail: `${pendingOrders.length} unpaid order(s), across all dates`, tone: 'danger' as const },
   ];
 
   return (
     <div>
       <AdminPageHeading
-        icon="reports"
         title="Reports & Audit"
-        description="Collections, discounts, rentals, stock and order-level records."
         action={(
-          <button onClick={exportReport} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+          <button onClick={exportReport} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light">
             <AdminIcon name="download" className="h-4 w-4" /> Download CSV
           </button>
         )}
@@ -271,8 +267,8 @@ export const ReportsPage: React.FC = () => {
 
       <div className="mb-6 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
         <div className="col-span-2 flex gap-2 sm:col-span-1">
-          <button onClick={() => setPreset('week')} className={`min-h-11 flex-1 rounded-xl px-4 py-2 text-xs font-semibold transition sm:flex-none ${period === 'week' ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>This week</button>
-          <button onClick={() => setPreset('month')} className={`min-h-11 flex-1 rounded-xl px-4 py-2 text-xs font-semibold transition sm:flex-none ${period === 'month' ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>This month</button>
+          <button type="button" onClick={() => setPreset('week')} aria-pressed={period === 'week'} className="admin-filter-button flex-1 sm:flex-none">This week</button>
+          <button type="button" onClick={() => setPreset('month')} aria-pressed={period === 'month'} className="admin-filter-button flex-1 sm:flex-none">This month</button>
         </div>
         <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-500">From
           <input type="date" value={startDate} max={endDate} onChange={event => { setStartDate(event.target.value); setPeriod('custom'); }} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-white" />
@@ -283,13 +279,9 @@ export const ReportsPage: React.FC = () => {
         <p className="col-span-2 text-xs leading-5 text-gray-500 sm:basis-full">Order totals and discounts use order creation date. Payments collected use payment date. Pending collection includes all unpaid orders.</p>
       </div>
 
-      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {statCards.map(card => (
-          <article key={card.label} className="rounded-2xl border border-white/5 bg-white/[0.03] p-5">
-            <p className="text-xs text-gray-500">{card.label}</p>
-            <p className={`mt-2 text-2xl font-bold ${card.color}`}>{card.value}</p>
-            <p className="mt-2 text-[10px] text-gray-600">{card.description}</p>
-          </article>
+          <AdminMetricCard key={card.label} label={card.label} value={card.value} detail={card.detail} tone={card.tone} />
         ))}
       </div>
 
@@ -300,15 +292,12 @@ export const ReportsPage: React.FC = () => {
         </div>
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            { label: 'Received', value: periodInquiries.length, color: 'text-blue-300' },
-            { label: 'Converted to order', value: convertedInquiries.length, color: 'text-green-400' },
-            { label: 'Closed', value: closedInquiries.length, color: 'text-gray-300' },
-            { label: 'Still open', value: openInquiries.length, color: 'text-amber-300' },
+            { label: 'Received', value: periodInquiries.length, tone: 'info' as const },
+            { label: 'Converted to order', value: convertedInquiries.length, tone: 'success' as const },
+            { label: 'Closed', value: closedInquiries.length, tone: 'neutral' as const },
+            { label: 'Still open', value: openInquiries.length, tone: 'warning' as const },
           ].map(card => (
-            <article key={card.label} className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-              <p className="text-[10px] text-gray-500">{card.label}</p>
-              <p className={`mt-1 text-2xl font-bold ${card.color}`}>{card.value}</p>
-            </article>
+            <AdminMetricCard key={card.label} label={card.label} value={card.value} tone={card.tone} compact />
           ))}
         </div>
         {periodInquiries.length === 0 ? (

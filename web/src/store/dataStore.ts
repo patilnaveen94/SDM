@@ -66,17 +66,42 @@ export interface OrderPayment {
   paidAt: string;
 }
 
+export type CustomerDocumentType =
+  | 'aadhaar'
+  | 'pan'
+  | 'driving_license'
+  | 'passport'
+  | 'voter_id'
+  | 'corporate_id'
+  | 'employee_id'
+  | 'gstin'
+  | 'other';
+
+export interface CustomerDocument {
+  type: CustomerDocumentType;
+  number: string;
+  issuer?: string;
+  customName?: string;
+}
+
 export interface Order {
   id: string;
   type: 'rental' | 'event_booking';
+  deliveryStatus?: 'pending' | 'delivered';
+  deliveredAt?: string;
   customerName: string;
   customerPhone: string;
   customerEmail: string;
+  additionalPhoneNumbers?: string[];
+  additionalEmailAddresses?: string[];
+  customerDocuments?: CustomerDocument[];
   customerAadhaar?: string;
   customerPan?: string;
   items: OrderItem[];
   eventType?: string;
   eventDetails?: string;
+  squadDetails?: string;
+  equipmentDetails?: string;
   discountAmount?: number;
   lateReturnFees?: number;
   rentalHoursPerPeriod?: 12 | 24;
@@ -119,6 +144,9 @@ export interface CustomerProfile {
   name: string;
   phone: string;
   email: string;
+  additionalPhoneNumbers?: string[];
+  additionalEmailAddresses?: string[];
+  documents?: CustomerDocument[];
   aadhaar?: string;
   pan?: string;
   lastUpdated: string;
@@ -131,7 +159,11 @@ export interface QuoteRequest {
   customerEmail: string;
   eventType: string;
   requestedDate: string;
+  requestedStartTime?: string;
   requestedEndDate?: string;
+  requestedEndTime?: string;
+  squadDetails?: string;
+  equipmentDetails?: string;
   message: string;
   createdAt: string;
   requestType?: 'event_booking' | 'rental';
@@ -277,7 +309,8 @@ export function getOrderReturnDeadline(order: Pick<Order, 'endDate' | 'endTime'>
   return new Date(`${order.endDate}T${order.endTime}`);
 }
 
-export function isOrderReturnOverdue(order: Pick<Order, 'endDate' | 'endTime'>, now = new Date()): boolean {
+export function isOrderReturnOverdue(order: Pick<Order, 'endDate' | 'endTime' | 'deliveryStatus'>, now = new Date()): boolean {
+  if (order.deliveryStatus === 'pending') return false;
   const deadline = getOrderReturnDeadline(order);
   return Number.isFinite(deadline.getTime()) && now.getTime() > deadline.getTime();
 }
@@ -363,7 +396,7 @@ export function getGearInventoryBreakdown(): GearInventoryBreakdown[] {
       missing += order.missingItems
         ?.filter(item => item.gearId === gear.id)
         .reduce((sum, item) => sum + item.quantity, 0) || 0;
-      if (isFutureOrderStart(order)) {
+      if (order.deliveryStatus === 'pending' || (order.deliveryStatus !== 'delivered' && isFutureOrderStart(order))) {
         blocked += quantity;
       } else {
         out += quantity;
@@ -438,7 +471,21 @@ function returnItems(items: OrderItem[]): void {
 // ─── Orders CRUD ─────────────────────────────────────────────────────────────
 
 export function getOrders(): Order[] {
-  return getItem<Order>(KEYS.ORDERS, []);
+  const orders = getItem<Order>(KEYS.ORDERS, []);
+  let migrated = false;
+  for (const order of orders) {
+    if (
+      order.type === 'rental'
+      && order.status === 'active'
+      && !order.deliveryStatus
+      && isFutureOrderStart(order)
+    ) {
+      order.deliveryStatus = 'pending';
+      migrated = true;
+    }
+  }
+  if (migrated) setItem(KEYS.ORDERS, orders);
+  return orders;
 }
 
 export function getQuoteRequests(): QuoteRequest[] {
@@ -523,14 +570,26 @@ export function markQuoteRequestConverted(id: string, orderId: string): QuoteReq
 }
 
 export function getActiveOrders(): Order[] {
-  return getOrders().filter(o => o.status === 'active' || o.status === 'partially_returned');
+  return getOrders().filter(o =>
+    (o.status === 'active' || o.status === 'partially_returned')
+    && o.deliveryStatus !== 'pending',
+  );
+}
+
+export function getPendingDeliveryOrders(): Order[] {
+  return getOrders().filter(order =>
+    order.type === 'rental'
+    && order.status === 'active'
+    && order.deliveryStatus === 'pending',
+  );
 }
 
 export function getOverdueOrders(): Order[] {
   return getOrders().filter(o =>
     o.type === 'rental'
-    && (o.status === 'active' || o.status === 'partially_returned')
-    && isOrderReturnOverdue(o),
+    && (o.status === 'active' || o.status === 'partially_returned' || o.status === 'overdue')
+    && o.deliveryStatus !== 'pending'
+    && (o.status === 'overdue' || isOrderReturnOverdue(o)),
   );
 }
 
@@ -564,6 +623,20 @@ export function getOrderBalance(order: Order): number {
   return Math.max(0, order.totalAmount - getOrderAmountPaid(order));
 }
 
+export function getOrderPayments(order: Order): OrderPayment[] {
+  if (order.paymentHistory?.length) return order.paymentHistory;
+  if (order.paymentStatus === 'paid' && order.settledAt) {
+    return [{ amount: order.totalAmount, paidAt: order.settledAt }];
+  }
+  return [];
+}
+
+export function getOrderPaymentDateKey(paidAt: string): string {
+  const date = new Date(paidAt);
+  if (!Number.isFinite(date.getTime())) return '';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 export function getLateReturnFees(order: Order): number {
   if (typeof order.lateReturnFees === 'number' && Number.isFinite(order.lateReturnFees)) {
     return Math.max(0, order.lateReturnFees);
@@ -571,7 +644,7 @@ export function getLateReturnFees(order: Order): number {
   return (order.partialReturns || []).reduce((sum, entry) => sum + Math.max(0, entry.lateReturnCharge || 0), 0);
 }
 
-/** Create order — status starts as 'active', gear counts auto-update */
+/** Create order — future rentals are reserved until marked delivered */
 export function createOrder(order: Omit<Order, 'id' | 'createdAt' | 'status' | 'paymentStatus' | 'totalAmount' | 'days'>): Order {
   return withBusinessStateBatch(() => {
     const days = calculateOrderDays(order);
@@ -579,11 +652,17 @@ export function createOrder(order: Omit<Order, 'id' | 'createdAt' | 'status' | '
     const discountAmount = Math.min(Math.max(0, order.discountAmount || 0), subtotal);
     const totalAmount = subtotal - discountAmount;
     const amountPaid = Math.min(Math.max(0, Number.isFinite(order.amountPaid) ? order.amountPaid || 0 : 0), totalAmount);
+    const now = new Date().toISOString();
+    const deliveryPending = order.type === 'rental' && isFutureOrderStart(order);
     const newOrder: Order = {
       ...order,
       id: generateId(),
-      createdAt: new Date().toISOString(),
+      createdAt: now,
       status: 'active',
+      ...(order.type === 'rental' ? {
+        deliveryStatus: deliveryPending ? 'pending' as const : 'delivered' as const,
+        deliveredAt: deliveryPending ? undefined : now,
+      } : {}),
       paymentStatus: amountPaid >= totalAmount ? 'paid' : amountPaid > 0 ? 'partial' : 'pending',
       amountPaid,
       paymentHistory: amountPaid > 0 ? [{ amount: amountPaid, paidAt: new Date().toISOString() }] : [],
@@ -601,6 +680,25 @@ export function createOrder(order: Omit<Order, 'id' | 'createdAt' | 'status' | '
   });
 }
 
+export function markOrderDelivered(orderId: string, deliveredAt = new Date()): Order | null {
+  return withBusinessStateBatch(() => {
+    const all = getOrders();
+    const index = all.findIndex(order => order.id === orderId);
+    if (index === -1) return null;
+    const order = all[index];
+    if (
+      order.type !== 'rental'
+      || order.status !== 'active'
+      || order.deliveryStatus !== 'pending'
+      || isFutureOrderStart(order, deliveredAt)
+    ) return null;
+    order.deliveryStatus = 'delivered';
+    order.deliveredAt = deliveredAt.toISOString();
+    setItem(KEYS.ORDERS, all);
+    return order;
+  });
+}
+
 export function isOrderEditable(order: Order): boolean {
   return order.status === 'active'
     && !order.returnedAt
@@ -614,11 +712,16 @@ type OrderEditInput = Pick<Order,
   | 'customerName'
   | 'customerPhone'
   | 'customerEmail'
+  | 'additionalPhoneNumbers'
+  | 'additionalEmailAddresses'
+  | 'customerDocuments'
   | 'customerAadhaar'
   | 'customerPan'
   | 'items'
   | 'eventType'
   | 'eventDetails'
+  | 'squadDetails'
+  | 'equipmentDetails'
   | 'startDate'
   | 'startTime'
   | 'endDate'
@@ -664,9 +767,21 @@ export function updateOrder(orderId: string, updates: OrderEditInput): Order | n
     const amountPaid = typeof current.amountPaid === 'number'
       ? current.amountPaid
       : getOrderAmountPaid(current);
+    const deliveryStatus = updates.type === 'rental'
+      ? current.type === 'rental'
+        ? current.deliveryStatus
+        : isFutureOrderStart(updates) ? 'pending' : 'delivered'
+      : undefined;
+    const deliveredAt = updates.type === 'rental'
+      ? current.type === 'rental'
+        ? current.deliveredAt
+        : deliveryStatus === 'delivered' ? new Date().toISOString() : undefined
+      : undefined;
     const updated: Order = {
       ...current,
       ...updates,
+      deliveryStatus,
+      deliveredAt,
       days,
       discountAmount,
       totalAmount,
@@ -711,7 +826,11 @@ export function markItemsReturned(orderId: string): Order | null {
   return withBusinessStateBatch(() => {
     const all = getOrders();
     const idx = all.findIndex(o => o.id === orderId);
-    if (idx === -1 || (all[idx].status !== 'active' && all[idx].status !== 'partially_returned')) return null;
+    if (
+      idx === -1
+      || all[idx].deliveryStatus === 'pending'
+      || (all[idx].status !== 'active' && all[idx].status !== 'partially_returned')
+    ) return null;
     const outstandingItems = getOutstandingOrderItems(all[idx]);
     if (outstandingItems.length === 0) return null;
     all[idx].status = 'returned_pending_payment';
@@ -737,7 +856,7 @@ export function markItemsPartiallyReturned(
     const index = all.findIndex(order => order.id === orderId);
     if (index === -1) return null;
     const order = all[index];
-    if (order.status !== 'active' && order.status !== 'partially_returned') return null;
+    if (order.deliveryStatus === 'pending' || (order.status !== 'active' && order.status !== 'partially_returned')) return null;
 
     const existingReturned = order.returnedItems || {};
     const validItems = returnedItems.filter(item => {
@@ -811,22 +930,37 @@ export function markItemsPartiallyReturned(
   });
 }
 
-/** Mark order as fully settled (payment received) */
-export function settleOrder(orderId: string): Order | null {
+/** Record a payment against an order returned to the customer. */
+export function recordOrderPayment(orderId: string, amount: number): Order | null {
   const all = getOrders();
   const idx = all.findIndex(o => o.id === orderId);
   if (idx === -1) return null;
   const order = all[idx];
   const balance = getOrderBalance(order);
-  const settledAt = new Date().toISOString();
-  order.status = 'settled';
-  order.paymentStatus = 'paid';
-  order.amountPaid = order.totalAmount;
+  const paymentAmount = Math.round(amount * 100) / 100;
+  if (
+    order.status !== 'returned_pending_payment'
+    || !Number.isFinite(amount)
+    || paymentAmount <= 0
+    || paymentAmount > balance + 0.005
+  ) return null;
+
+  const paidAt = new Date().toISOString();
+  const recordedAmount = Math.min(paymentAmount, balance);
+  const remainingBalance = Math.max(0, balance - recordedAmount);
+  const isSettled = remainingBalance <= 0.005;
+  order.amountPaid = isSettled
+    ? order.totalAmount
+    : Math.min(order.totalAmount, Math.round((getOrderAmountPaid(order) + recordedAmount) * 100) / 100);
+  order.paymentStatus = isSettled ? 'paid' : 'partial';
   order.paymentHistory = [
-    ...(order.paymentHistory || []),
-    ...(balance > 0 ? [{ amount: balance, paidAt: settledAt }] : []),
+    ...getOrderPayments(order),
+    { amount: recordedAmount, paidAt },
   ];
-  order.settledAt = settledAt;
+  if (isSettled) {
+    order.status = 'settled';
+    order.settledAt = paidAt;
+  }
   setItem(KEYS.ORDERS, all);
   return all[idx];
 }

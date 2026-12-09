@@ -1,18 +1,54 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  getOrders, getGearInventory, getOutstandingOrderItems, createOrder, updateOrder, deleteOrder, isOrderEditable, markItemsPartiallyReturned, settleOrder,
-  Order, OrderItem, GearItem, QuoteRequest, calculateDays, calculateEndDateTime, calculateOrderDays, calculateLateReturnCharge, getOrderReturnDeadline, isOrderReturnOverdue, calculateOrderTotal, getOrderAmountPaid, markQuoteRequestConverted,
+  getOrders, getGearInventory, getOutstandingOrderItems, getPendingDeliveryOrders, markOrderDelivered, isFutureOrderStart, createOrder, updateOrder, deleteOrder, isOrderEditable, markItemsPartiallyReturned, recordOrderPayment,
+  Order, OrderItem, GearItem, QuoteRequest, CustomerDocument, CustomerDocumentType, calculateDays, calculateEndDateTime, calculateOrderDays, calculateLateReturnCharge, getOrderReturnDeadline, isOrderReturnOverdue, calculateOrderTotal, getOrderAmountPaid, getOrderBalance, getOrderPayments, getOrderPaymentDateKey, markQuoteRequestConverted,
   searchCustomersByName, saveCustomerProfile, CustomerProfile,
 } from '../store/dataStore';
 import { InvoiceModal } from './InvoiceModal';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { AdminIcon } from './AdminIcon';
+import { AdminMetricCard } from './AdminMetricCard';
 import { AdminPageHeading } from './AdminPageHeading';
 import { AdminOrderCard } from './AdminOrderCard';
+import { RecordPaymentModal } from './RecordPaymentModal';
 
 const DEFAULT_RENTAL_TIME = '10:00';
+
+const customerDocumentLabels: Record<CustomerDocumentType, string> = {
+  aadhaar: 'Aadhaar',
+  pan: 'PAN',
+  driving_license: 'Driving licence',
+  passport: 'Passport',
+  voter_id: 'Voter ID',
+  corporate_id: 'Corporate ID',
+  employee_id: 'Employee ID',
+  gstin: 'GSTIN',
+  other: 'Other',
+};
+
+function getProfileDocuments(profile: CustomerProfile): CustomerDocument[] {
+  const documents = [...(profile.documents || [])];
+  if (profile.aadhaar && !documents.some(document => document.type === 'aadhaar')) {
+    documents.push({ type: 'aadhaar', number: profile.aadhaar });
+  }
+  if (profile.pan && !documents.some(document => document.type === 'pan')) {
+    documents.push({ type: 'pan', number: profile.pan });
+  }
+  return documents;
+}
+
+function getOrderDocuments(order: Order): CustomerDocument[] {
+  const documents = [...(order.customerDocuments || [])];
+  if (order.customerAadhaar && !documents.some(document => document.type === 'aadhaar')) {
+    documents.push({ type: 'aadhaar', number: order.customerAadhaar });
+  }
+  if (order.customerPan && !documents.some(document => document.type === 'pan')) {
+    documents.push({ type: 'pan', number: order.customerPan });
+  }
+  return documents;
+}
 
 function formatLateDuration(lateHours: number): string {
   const totalMinutes = Math.floor(lateHours * 60);
@@ -31,19 +67,77 @@ export const OrdersPage: React.FC = () => {
   const navigate = useNavigate();
   const [, setRefresh] = useState(0);
   const reload = () => setRefresh(n => n + 1);
-  const [filter, setFilter] = useState<string>('all');
+  const [filter, setFilter] = useState<string>(() => (location.state as { orderFilter?: string } | null)?.orderFilter || 'all');
   const [showCreate, setShowCreate] = useState(false);
+  const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
 
   const orders = getOrders();
   const gear = getGearInventory();
-  const filtered = filter === 'all' ? orders : orders.filter(o => o.status === filter);
+  const advanceBookings = getPendingDeliveryOrders();
+  const today = new Date();
+  const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const overdueOrders = orders.filter(order =>
+    order.type === 'rental'
+    && order.deliveryStatus !== 'pending'
+    && (order.status === 'active' || order.status === 'partially_returned' || order.status === 'overdue')
+    && (order.status === 'overdue' || isOrderReturnOverdue(order)),
+  );
+  const dueTodayOrders = orders.filter(order =>
+    order.type === 'rental'
+    && order.endDate === todayString
+    && order.deliveryStatus !== 'pending'
+    && (order.status === 'active' || order.status === 'partially_returned' || order.status === 'overdue'),
+  );
+  const startingTodayOrders = advanceBookings.filter(order => order.startDate === todayString);
+  const paymentOrders = orders.filter(order => order.status === 'returned_pending_payment');
+  const attentionOrders = orders.filter(order =>
+    overdueOrders.some(overdue => overdue.id === order.id)
+    || startingTodayOrders.some(delivery => delivery.id === order.id)
+    || order.status === 'partially_returned'
+    || order.status === 'returned_pending_payment'
+    || Boolean(order.missingItems?.length),
+  );
+  const todayPayments = orders.flatMap(order =>
+    getOrderPayments(order).filter(payment => getOrderPaymentDateKey(payment.paidAt) === todayString),
+  );
+  const todayCollection = todayPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const filterOptions = [
+    { id: 'attention', label: 'Needs attention', count: attentionOrders.length },
+    { id: 'all', label: 'All orders', count: orders.length },
+    { id: 'upcoming', label: 'Advance bookings', count: advanceBookings.length },
+    { id: 'overdue', label: 'Overdue', count: overdueOrders.length },
+    { id: 'due_today', label: 'Returns today', count: dueTodayOrders.length },
+    { id: 'starting_today', label: 'Deliveries today', count: startingTodayOrders.length },
+    { id: 'payments', label: 'Payment due', count: paymentOrders.length },
+    { id: 'active', label: 'Gear out', count: orders.filter(order => order.deliveryStatus !== 'pending' && (order.status === 'active' || order.status === 'overdue')).length },
+    { id: 'partially_returned', label: 'Partially returned', count: orders.filter(order => order.status === 'partially_returned').length },
+    { id: 'settled', label: 'Completed', count: orders.filter(order => order.status === 'settled').length },
+  ];
+  const filtered = filter === 'all'
+    ? orders
+    : filter === 'attention'
+      ? attentionOrders
+      : filter === 'upcoming'
+        ? advanceBookings
+        : filter === 'overdue'
+          ? overdueOrders
+          : filter === 'due_today'
+            ? dueTodayOrders
+            : filter === 'starting_today'
+              ? startingTodayOrders
+              : filter === 'payments'
+                ? paymentOrders
+                : filter === 'active'
+                  ? orders.filter(order => order.deliveryStatus !== 'pending' && (order.status === 'active' || order.status === 'overdue'))
+                  : orders.filter(order => order.status === filter);
 
   // ─── Form State ───────────────────────────────────────────────────────────
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
-  const [customerAadhaar, setCustomerAadhaar] = useState('');
-  const [customerPan, setCustomerPan] = useState('');
+  const [additionalPhoneNumbers, setAdditionalPhoneNumbers] = useState<string[]>([]);
+  const [additionalEmailAddresses, setAdditionalEmailAddresses] = useState<string[]>([]);
+  const [customerDocuments, setCustomerDocuments] = useState<CustomerDocument[]>([]);
   const [orderType, setOrderType] = useState<'rental' | 'event_booking'>('rental');
   const [startDate, setStartDate] = useState('');
   const [startTime, setStartTime] = useState(DEFAULT_RENTAL_TIME);
@@ -54,6 +148,8 @@ export const OrdersPage: React.FC = () => {
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [selectedItems, setSelectedItems] = useState<OrderItem[]>([]);
   const [eventType, setEventType] = useState('');
+  const [squadDetails, setSquadDetails] = useState('');
+  const [equipmentDetails, setEquipmentDetails] = useState('');
   const [notes, setNotes] = useState('');
   const [discountAmount, setDiscountAmount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
@@ -109,12 +205,17 @@ export const OrdersPage: React.FC = () => {
     setCustomerName(quote.customerName);
     setCustomerPhone(quote.customerPhone);
     setCustomerEmail(quote.customerEmail);
+    setAdditionalPhoneNumbers([]);
+    setAdditionalEmailAddresses([]);
+    setCustomerDocuments([]);
     const isRentalEnquiry = quote.requestType === 'rental';
     setOrderType(isRentalEnquiry ? 'rental' : 'event_booking');
     setSelectedItems(isRentalEnquiry ? quote.rentalItems || [] : []);
-    setStartTime(DEFAULT_RENTAL_TIME);
-    setEndTime(DEFAULT_RENTAL_TIME);
+    setStartTime(quote.requestedStartTime || (isRentalEnquiry ? DEFAULT_RENTAL_TIME : ''));
+    setEndTime(quote.requestedEndTime || (isRentalEnquiry ? DEFAULT_RENTAL_TIME : ''));
     setEventType(quote.eventType);
+    setSquadDetails(quote.squadDetails || '');
+    setEquipmentDetails(quote.equipmentDetails || '');
     setNotes(quote.message);
     setStartDate(quote.requestedDate);
     setEndDate(isRentalEnquiry
@@ -145,9 +246,20 @@ export const OrdersPage: React.FC = () => {
     setCustomerName(profile.name);
     setCustomerPhone(profile.phone);
     setCustomerEmail(profile.email);
-    setCustomerAadhaar(profile.aadhaar || '');
-    setCustomerPan(profile.pan || '');
+    setAdditionalPhoneNumbers(profile.additionalPhoneNumbers || []);
+    setAdditionalEmailAddresses(profile.additionalEmailAddresses || []);
+    setCustomerDocuments(getProfileDocuments(profile));
     setShowSuggestions(false);
+  };
+
+  const addCustomerDocument = () => {
+    setCustomerDocuments(current => [...current, { type: 'aadhaar', number: '' }]);
+  };
+
+  const updateCustomerDocument = (index: number, updates: Partial<CustomerDocument>) => {
+    setCustomerDocuments(current => current.map((document, documentIndex) =>
+      documentIndex === index ? { ...document, ...updates } : document,
+    ));
   };
 
   // Close suggestions when clicking outside
@@ -209,9 +321,9 @@ export const OrdersPage: React.FC = () => {
 
   const resetForm = () => {
     setCustomerName(''); setCustomerPhone(''); setCustomerEmail('');
-    setCustomerAadhaar(''); setCustomerPan('');
+    setAdditionalPhoneNumbers([]); setAdditionalEmailAddresses([]); setCustomerDocuments([]);
     setStartDate(''); setStartTime(DEFAULT_RENTAL_TIME); setEndDate(''); setEndTime(DEFAULT_RENTAL_TIME); setGearSearch('');
-    setSelectedItems([]); setEventType(''); setNotes(''); setDiscountAmount(0); setAmountPaid(0);
+    setSelectedItems([]); setEventType(''); setSquadDetails(''); setEquipmentDetails(''); setNotes(''); setDiscountAmount(0); setAmountPaid(0);
     setQuoteRequestId(null); setEditingOrderId(null); setOrderFormError('');
   };
 
@@ -246,8 +358,9 @@ export const OrdersPage: React.FC = () => {
     setCustomerName(order.customerName);
     setCustomerPhone(order.customerPhone);
     setCustomerEmail(order.customerEmail);
-    setCustomerAadhaar(order.customerAadhaar || '');
-    setCustomerPan(order.customerPan || '');
+    setAdditionalPhoneNumbers(order.additionalPhoneNumbers || []);
+    setAdditionalEmailAddresses(order.additionalEmailAddresses || []);
+    setCustomerDocuments(getOrderDocuments(order));
     setOrderType(order.type);
     setStartDate(order.startDate);
     setStartTime(order.startTime || DEFAULT_RENTAL_TIME);
@@ -258,6 +371,8 @@ export const OrdersPage: React.FC = () => {
     setEditingOrderId(order.id);
     setSelectedItems(order.items.map(item => ({ ...item })));
     setEventType(order.eventType || '');
+    setSquadDetails(order.squadDetails || '');
+    setEquipmentDetails(order.equipmentDetails || '');
     setNotes(order.notes || '');
     setDiscountAmount(order.discountAmount || 0);
     setAmountPaid(getOrderAmountPaid(order));
@@ -283,33 +398,52 @@ export const OrdersPage: React.FC = () => {
       setOrderFormError('Complete the customer details, hire dates, and gear selection.');
       return;
     }
-    if (orderType === 'rental') {
-      const hireDateTime = new Date(`${startDate}T${startTime}`);
-      const returnDateTime = new Date(`${orderEndDate}T${endTime}`);
-      if (!startTime || !endTime || !Number.isFinite(hireDateTime.getTime()) || !Number.isFinite(returnDateTime.getTime())) {
-        setOrderFormError('Enter both the hire time and return time.');
-        return;
-      }
-      if (returnDateTime <= hireDateTime) {
-        setOrderFormError('The return date and time must be after the hire date and time.');
-        return;
-      }
+    if (orderType === 'event_booking' && !eventType.trim()) {
+      setOrderFormError('Enter the event type.');
+      return;
+    }
+    const startDateTime = new Date(`${startDate}T${startTime}`);
+    const endDateTime = new Date(`${orderEndDate}T${endTime}`);
+    if (!startTime || !endTime || !Number.isFinite(startDateTime.getTime()) || !Number.isFinite(endDateTime.getTime())) {
+      setOrderFormError(orderType === 'rental' ? 'Enter both the hire time and return time.' : 'Enter both the event start time and end time.');
+      return;
+    }
+    if (endDateTime <= startDateTime) {
+      setOrderFormError(orderType === 'rental'
+        ? 'The return date and time must be after the hire date and time.'
+        : 'The event end date and time must be after the start date and time.');
+      return;
     }
     setOrderFormError('');
+    const cleanDocuments = customerDocuments
+      .filter(document => document.number.trim())
+      .map(document => ({
+        ...document,
+        number: document.number.trim(),
+        issuer: document.issuer?.trim() || undefined,
+        customName: document.customName?.trim() || undefined,
+      }));
+    const getDocumentNumber = (type: CustomerDocumentType) =>
+      cleanDocuments.find(document => document.type === type)?.number;
     if (editingOrderId) {
       const updated = updateOrder(editingOrderId, {
         type: orderType,
         customerName,
         customerPhone,
         customerEmail,
-        customerAadhaar: customerAadhaar || undefined,
-        customerPan: customerPan || undefined,
+        additionalPhoneNumbers: additionalPhoneNumbers.map(phone => phone.trim()).filter(Boolean),
+        additionalEmailAddresses: additionalEmailAddresses.map(email => email.trim()).filter(Boolean),
+        customerDocuments: cleanDocuments,
+        customerAadhaar: getDocumentNumber('aadhaar'),
+        customerPan: getDocumentNumber('pan'),
         items: selectedItems,
         startDate,
-        startTime: orderType === 'rental' ? startTime : undefined,
+        startTime,
         endDate: orderEndDate,
-        endTime: orderType === 'rental' ? endTime : undefined,
+        endTime,
         eventType: orderType === 'event_booking' ? eventType : undefined,
+        squadDetails: orderType === 'event_booking' ? squadDetails.trim() || undefined : undefined,
+        equipmentDetails: orderType === 'event_booking' ? equipmentDetails.trim() || undefined : undefined,
         notes: notes || undefined,
         discountAmount: appliedDiscount,
         rentalHoursPerPeriod: orderType === 'rental' ? 24 : undefined,
@@ -328,14 +462,19 @@ export const OrdersPage: React.FC = () => {
       customerName,
       customerPhone,
       customerEmail,
-      customerAadhaar: customerAadhaar || undefined,
-      customerPan: customerPan || undefined,
+      additionalPhoneNumbers: additionalPhoneNumbers.map(phone => phone.trim()).filter(Boolean),
+      additionalEmailAddresses: additionalEmailAddresses.map(email => email.trim()).filter(Boolean),
+      customerDocuments: cleanDocuments,
+      customerAadhaar: getDocumentNumber('aadhaar'),
+      customerPan: getDocumentNumber('pan'),
       items: selectedItems,
       startDate,
-      startTime: orderType === 'rental' ? startTime : undefined,
+      startTime,
       endDate: orderEndDate,
-      endTime: orderType === 'rental' ? endTime : undefined,
+      endTime,
       eventType: orderType === 'event_booking' ? eventType : undefined,
+      squadDetails: orderType === 'event_booking' ? squadDetails.trim() || undefined : undefined,
+      equipmentDetails: orderType === 'event_booking' ? equipmentDetails.trim() || undefined : undefined,
       notes: notes || undefined,
       discountAmount: appliedDiscount,
       amountPaid: initialPayment,
@@ -377,6 +516,9 @@ export const OrdersPage: React.FC = () => {
       name: lastCreatedOrder.customerName,
       phone: lastCreatedOrder.customerPhone,
       email: lastCreatedOrder.customerEmail,
+      additionalPhoneNumbers: lastCreatedOrder.additionalPhoneNumbers,
+      additionalEmailAddresses: lastCreatedOrder.additionalEmailAddresses,
+      documents: lastCreatedOrder.customerDocuments,
       aadhaar: lastCreatedOrder.customerAadhaar,
       pan: lastCreatedOrder.customerPan,
     });
@@ -385,6 +527,7 @@ export const OrdersPage: React.FC = () => {
   };
 
   const openPartialReturn = (order: Order) => {
+    if (order.deliveryStatus === 'pending') return;
     setReturnOrder(order);
     setReturnQuantities(Object.fromEntries(getOutstandingOrderItems(order).map(item => [item.gearId, 0])));
     setReturnNote('');
@@ -396,7 +539,7 @@ export const OrdersPage: React.FC = () => {
     const state = location.state as { returnOrderId?: string } | null;
     if (!state?.returnOrderId) return;
     const order = getOrders().find(candidate => candidate.id === state.returnOrderId);
-    if (order && (order.status === 'active' || order.status === 'partially_returned')) {
+    if (order && order.deliveryStatus !== 'pending' && (order.status === 'active' || order.status === 'partially_returned')) {
       openPartialReturn(order);
     }
     navigate(location.pathname, { replace: true, state: null });
@@ -435,15 +578,17 @@ export const OrdersPage: React.FC = () => {
       setReturnError('Enter the quantity received for at least one item.');
       return;
     }
-    if (!returnNote.trim()) {
-      setReturnError('Add a note about items returned or still missing.');
-      return;
-    }
+    const note = returnNote.trim() || (returnedItems.length > 0
+      ? `Returned ${returnedItems.map(item => {
+        const gearItem = returnOrder.items.find(orderItem => orderItem.gearId === item.gearId);
+        return `${gearItem?.gearName || 'item'} ×${item.quantity}`;
+      }).join(', ')}.`
+      : 'No items received; outstanding items remain open for follow-up.');
     const lateCharge = calculateLateReturnCharge(returnOrder, returnedItems);
     if (lateCharge.amount > 0) {
       setPendingLateReturn({
         returnedItems,
-        note: returnNote.trim(),
+        note,
         recordMissingItems,
         lateHours: lateCharge.lateHours,
         lateCharge: lateCharge.amount,
@@ -451,7 +596,7 @@ export const OrdersPage: React.FC = () => {
       setReturnError('');
       return;
     }
-    savePartialReturn(returnedItems, returnNote.trim(), recordMissingItems, 0, 0);
+    savePartialReturn(returnedItems, note, recordMissingItems, 0, 0);
   };
 
   const resolveLateReturn = (chargeLateFee: boolean) => {
@@ -465,33 +610,76 @@ export const OrdersPage: React.FC = () => {
     );
   };
 
-  const handleSettle = (id: string) => { settleOrder(id); reload(); };
+  const handleRecordPayment = (amount: number): boolean => {
+    if (!paymentOrder || !recordOrderPayment(paymentOrder.id, amount)) return false;
+    setPaymentOrder(null);
+    reload();
+    return true;
+  };
+
+  const handleMarkDelivered = (order: Order) => {
+    if (!markOrderDelivered(order.id)) {
+      window.alert('This booking cannot be marked as delivered before its scheduled start time.');
+      return;
+    }
+    reload();
+  };
 
   const inputCls = "w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:border-gold focus:outline-none transition-colors placeholder-gray-500";
 
   return (
     <div>
       <AdminPageHeading
-        icon="orders"
         title="Orders"
-        description="Create rentals, record returns, and track payments."
         action={(
-          <button onClick={() => setShowCreate(true)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+          <button onClick={() => setShowCreate(true)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light">
             <AdminIcon name="plus" className="h-4 w-4" /> Create order
           </button>
         )}
       />
 
-      {/* Filters */}
-      <div className="-mx-4 mb-5 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-        {['all', 'active', 'partially_returned', 'returned_pending_payment', 'settled'].map(s => (
-          <button key={s} onClick={() => setFilter(s)} className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${filter === s ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>
-            {s === 'all' ? 'All' : s === 'returned_pending_payment' ? 'Pending Payment' : s === 'partially_returned' ? 'Partially Returned' : s.charAt(0).toUpperCase() + s.slice(1)}
-            {' '}({s === 'all' ? orders.length : orders.filter(o => o.status === s).length})
+      <section aria-label="Order operations overview" className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <AdminMetricCard
+          label="Today's collection"
+          value={`₹${todayCollection.toLocaleString('en-IN')}`}
+          detail={`${todayPayments.length} payment${todayPayments.length === 1 ? '' : 's'} · View reports`}
+          tone="success"
+          onClick={() => navigate('/admin/reports')}
+        />
+        <AdminMetricCard
+          label="Needs attention"
+          value={attentionOrders.length}
+          detail="Overdue, returns, payments, follow-ups"
+          tone="danger"
+          onClick={() => setFilter('attention')}
+        />
+        <AdminMetricCard
+          label="Returns due today"
+          value={dueTodayOrders.length}
+          detail="Open the return queue"
+          tone="warning"
+          onClick={() => setFilter('due_today')}
+        />
+        <AdminMetricCard
+          label="Payments to collect"
+          value={`₹${paymentOrders.reduce((sum, order) => sum + getOrderBalance(order), 0).toLocaleString('en-IN')}`}
+          detail={`${paymentOrders.length} returned order${paymentOrders.length === 1 ? '' : 's'} awaiting payment`}
+          tone="primary"
+          onClick={() => setFilter('payments')}
+        />
+      </section>
+
+      <nav aria-label="Filter orders" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {filterOptions.map(option => (
+          <button key={option.id} type="button" onClick={() => setFilter(option.id)} aria-pressed={filter === option.id} className="admin-filter-button min-w-0 w-full">
+            <span className="truncate">{option.label}</span>
+            <span className="admin-filter-count">{option.count}</span>
           </button>
         ))}
-      </div>
-      <p className="mb-4 text-[10px] text-gray-500">Active orders without return history can be edited. Deleting an order is permanent and requires confirmation.</p>
+      </nav>
+      <p className="mb-4 text-xs text-gray-500">
+        Showing <span className="font-semibold text-gray-300">{filtered.length}</span> {filtered.length === 1 ? 'order' : 'orders'} · {filterOptions.find(option => option.id === filter)?.label || 'All orders'}
+      </p>
 
       {/* ─── Save Customer Prompt ─────────────────────────────────────────── */}
       {showSavePrompt && lastCreatedOrder && (
@@ -554,12 +742,15 @@ export const OrdersPage: React.FC = () => {
                         className="w-full px-4 py-3 text-left hover:bg-white/5 transition-colors border-b border-white/5 last:border-0"
                       >
                         <p className="text-white text-sm font-medium">{profile.name}</p>
-                        <p className="text-gray-500 text-xs">{profile.phone}{profile.email && ` • ${profile.email}`}</p>
-                        {(profile.aadhaar || profile.pan) && (
-                          <p className="text-gray-600 text-[10px] mt-0.5">
-                            {profile.aadhaar && `Aadhaar: ••••${profile.aadhaar.slice(-4)}`}
-                            {profile.aadhaar && profile.pan && ' | '}
-                            {profile.pan && `PAN: ${profile.pan}`}
+                        <p className="text-gray-500 text-xs">
+                          {[profile.phone, ...(profile.additionalPhoneNumbers || [])].filter(Boolean).join(' · ')}
+                          {profile.email && ` · ${[profile.email, ...(profile.additionalEmailAddresses || [])].filter(Boolean).join(' · ')}`}
+                        </p>
+                        {getProfileDocuments(profile).length > 0 && (
+                          <p className="mt-0.5 text-[10px] text-gray-600">
+                            Documents: {getProfileDocuments(profile).map(document =>
+                              document.customName || customerDocumentLabels[document.type],
+                            ).join(', ')}
                           </p>
                         )}
                       </button>
@@ -568,33 +759,79 @@ export const OrdersPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input placeholder="Phone *" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} className={inputCls} />
-                <input placeholder="Email" value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} className={inputCls} />
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block text-[10px] text-gray-500">
+                    Primary phone *
+                    <input type="tel" placeholder="Phone number" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className="block text-[10px] text-gray-500">
+                    Primary email
+                    <input type="email" placeholder="Email address" value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} className={`${inputCls} mt-1`} />
+                  </label>
+                </div>
+                {additionalPhoneNumbers.map((phone, index) => (
+                  <div key={`phone-${index}`} className="flex items-end gap-2">
+                    <label className="min-w-0 flex-1 text-[10px] text-gray-500">
+                      Additional phone {index + 1}
+                      <input type="tel" placeholder="Phone number" value={phone} onChange={event => setAdditionalPhoneNumbers(current => current.map((value, valueIndex) => valueIndex === index ? event.target.value : value))} className={`${inputCls} mt-1`} />
+                    </label>
+                    <button type="button" onClick={() => setAdditionalPhoneNumbers(current => current.filter((_, valueIndex) => valueIndex !== index))} aria-label={`Remove additional phone ${index + 1}`} className="mb-1 rounded-lg border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button>
+                  </div>
+                ))}
+                {additionalEmailAddresses.map((email, index) => (
+                  <div key={`email-${index}`} className="flex items-end gap-2">
+                    <label className="min-w-0 flex-1 text-[10px] text-gray-500">
+                      Additional email {index + 1}
+                      <input type="email" placeholder="Email address" value={email} onChange={event => setAdditionalEmailAddresses(current => current.map((value, valueIndex) => valueIndex === index ? event.target.value : value))} className={`${inputCls} mt-1`} />
+                    </label>
+                    <button type="button" onClick={() => setAdditionalEmailAddresses(current => current.filter((_, valueIndex) => valueIndex !== index))} aria-label={`Remove additional email ${index + 1}`} className="mb-1 rounded-lg border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setAdditionalPhoneNumbers(current => [...current, ''])} className="rounded-lg border border-blue-400/20 bg-blue-500/5 px-3 py-2 text-xs font-medium text-blue-200">+ Add phone</button>
+                  <button type="button" onClick={() => setAdditionalEmailAddresses(current => [...current, ''])} className="rounded-lg border border-blue-400/20 bg-blue-500/5 px-3 py-2 text-xs font-medium text-blue-200">+ Add email</button>
+                </div>
               </div>
 
-              {/* ID documents */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] text-gray-500 mb-1 block">Aadhaar Number</label>
-                  <input
-                    placeholder="XXXX XXXX XXXX"
-                    value={customerAadhaar}
-                    onChange={e => setCustomerAadhaar(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                    maxLength={12}
-                    className={inputCls + ' tracking-widest'}
-                  />
+              <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-semibold text-gray-200">Identity documents</h4>
+                    <p className="mt-1 text-[10px] text-gray-500">Add any number of customer or corporate IDs.</p>
+                  </div>
+                  <button type="button" onClick={addCustomerDocument} className="shrink-0 rounded-lg border border-blue-400/20 bg-blue-500/5 px-3 py-2 text-xs font-medium text-blue-200">+ Add document</button>
                 </div>
-                <div>
-                  <label className="text-[10px] text-gray-500 mb-1 block">PAN Card Number</label>
-                  <input
-                    placeholder="ABCDE1234F"
-                    value={customerPan}
-                    onChange={e => setCustomerPan(e.target.value.toUpperCase().slice(0, 10))}
-                    maxLength={10}
-                    className={inputCls + ' uppercase tracking-widest'}
-                  />
-                </div>
+                {customerDocuments.map((document, index) => (
+                  <div key={`document-${index}`} className="grid grid-cols-1 items-end gap-2 rounded-lg border border-white/5 bg-black/10 p-2 sm:grid-cols-2">
+                    <label className="text-[10px] text-gray-500">
+                      Document type
+                      <select value={document.type} onChange={event => {
+                        const type = event.target.value as CustomerDocumentType;
+                        updateCustomerDocument(index, { type, customName: type === 'other' ? document.customName : undefined });
+                      }} className={`${inputCls} mt-1 appearance-none`}>
+                        {Object.entries(customerDocumentLabels).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+                      </select>
+                    </label>
+                    {document.type === 'other' && (
+                      <label className="text-[10px] text-gray-500">
+                        Document name
+                        <input value={document.customName || ''} onChange={event => updateCustomerDocument(index, { customName: event.target.value })} placeholder="e.g. Membership card" className={`${inputCls} mt-1`} />
+                      </label>
+                    )}
+                    <label className="text-[10px] text-gray-500">
+                      Document number / details
+                      <input value={document.number} onChange={event => updateCustomerDocument(index, { number: event.target.value })} placeholder="Enter ID number" className={`${inputCls} mt-1`} />
+                    </label>
+                    <div className="flex items-end gap-2">
+                      <label className="min-w-0 flex-1 text-[10px] text-gray-500">
+                        Issued by (optional)
+                        <input value={document.issuer || ''} onChange={event => updateCustomerDocument(index, { issuer: event.target.value })} placeholder="Organization / company" className={`${inputCls} mt-1`} />
+                      </label>
+                      <button type="button" onClick={() => setCustomerDocuments(current => current.filter((_, documentIndex) => documentIndex !== index))} aria-label={`Remove ${customerDocumentLabels[document.type]} document`} className="mb-1 rounded-lg border border-red-400/20 px-3 py-2 text-xs text-red-300">Remove</button>
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <select value={orderType} onChange={e => setOrderType(e.target.value as any)} className={inputCls + ' appearance-none'}>
@@ -602,24 +839,26 @@ export const OrdersPage: React.FC = () => {
                 <option value="event_booking">Event Booking</option>
               </select>
               {orderType === 'event_booking' && (
-                <input placeholder="Event Type (Wedding, Corporate, etc.)" value={eventType} onChange={e => setEventType(e.target.value)} className={inputCls} />
+                <>
+                  <input placeholder="Event Type (Wedding, Corporate, etc.)" value={eventType} onChange={e => setEventType(e.target.value)} className={inputCls} />
+                  <textarea placeholder="Squad / crew details (optional)" value={squadDetails} onChange={e => setSquadDetails(e.target.value)} className={inputCls + ' resize-none'} rows={2} />
+                  <textarea placeholder="Equipment required (optional)" value={equipmentDetails} onChange={e => setEquipmentDetails(e.target.value)} className={inputCls + ' resize-none'} rows={2} />
+                </>
               )}
             </div>
 
             {/* Hire Dates */}
             <div className="space-y-3 mb-6">
               <h3 className="text-xs text-gold uppercase tracking-wider font-bold">{orderType === 'rental' ? 'Hire & Return Schedule' : 'Event Dates'}</h3>
-              <div className={`grid grid-cols-1 gap-3 ${orderType === 'rental' ? 'sm:grid-cols-2' : 'sm:grid-cols-2'}`}>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="order-start-date" className="mb-1 block text-[10px] text-gray-500">{orderType === 'rental' ? 'Hire date *' : 'Start date *'}</label>
                   <input id="order-start-date" type="date" value={startDate} onChange={event => handleStartDateChange(event.target.value)} className={inputCls} />
                 </div>
-                {orderType === 'rental' && (
-                  <div>
-                    <label htmlFor="order-start-time" className="mb-1 block text-[10px] text-gray-500">Hire time *</label>
-                    <input id="order-start-time" type="time" value={startTime} onChange={event => handleStartTimeChange(event.target.value)} className={inputCls} />
-                  </div>
-                )}
+                <div>
+                  <label htmlFor="order-start-time" className="mb-1 block text-[10px] text-gray-500">{orderType === 'rental' ? 'Hire time *' : 'Start time *'}</label>
+                  <input id="order-start-time" type="time" value={startTime} onChange={event => handleStartTimeChange(event.target.value)} className={inputCls} />
+                </div>
                 {orderType === 'rental' ? (
                   <>
                     <div>
@@ -632,10 +871,16 @@ export const OrdersPage: React.FC = () => {
                     </div>
                   </>
                 ) : (
-                  <div>
-                    <label htmlFor="order-end-date" className="mb-1 block text-[10px] text-gray-500">End date *</label>
-                    <input id="order-end-date" type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className={inputCls} />
-                  </div>
+                  <>
+                    <div>
+                      <label htmlFor="order-end-date" className="mb-1 block text-[10px] text-gray-500">End date *</label>
+                      <input id="order-end-date" type="date" min={startDate || undefined} value={endDate} onChange={event => setEndDate(event.target.value)} className={inputCls} />
+                    </div>
+                    <div>
+                      <label htmlFor="order-end-time" className="mb-1 block text-[10px] text-gray-500">End time *</label>
+                      <input id="order-end-time" type="time" value={endTime} onChange={event => setEndTime(event.target.value)} className={inputCls} />
+                    </div>
+                  </>
                 )}
               </div>
               {orderType === 'rental' && (
@@ -861,13 +1106,17 @@ export const OrdersPage: React.FC = () => {
       {filtered.length === 0 ? (
         <div className="text-center py-16 text-gray-500"><p>No orders found.</p></div>
       ) : (
-        <div className="space-y-3">
-          {filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(order => {
+        <div className="admin-order-list">
+          {filtered.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(order => {
+            const deliveryPending = order.deliveryStatus === 'pending';
             const isOverdue = order.type === 'rental'
+              && !deliveryPending
               && (order.status === 'active' || order.status === 'partially_returned' || order.status === 'overdue')
               && (order.status === 'overdue' || isOrderReturnOverdue(order));
-            const emphasis = isOverdue
-              ? 'overdue'
+            const emphasis = deliveryPending
+              ? 'upcoming'
+              : isOverdue
+                ? 'overdue'
               : order.status === 'partially_returned'
                 ? 'partial'
                 : order.status === 'returned_pending_payment'
@@ -881,6 +1130,11 @@ export const OrdersPage: React.FC = () => {
                 key={order.id}
                 order={order}
                 emphasis={emphasis}
+                paymentAction={order.status === 'returned_pending_payment' ? (
+                  <button type="button" onClick={() => setPaymentOrder(order)} className="rounded-lg bg-gold/10 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/20">
+                    ₹ Record payment
+                  </button>
+                ) : undefined}
                 actions={
                   <>
                     <button onClick={() => setInvoiceOrder(order)} className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/20">
@@ -900,14 +1154,14 @@ export const OrdersPage: React.FC = () => {
                     >
                       Delete
                     </button>
-                    {(order.status === 'active' || order.status === 'partially_returned') && (
-                      <button onClick={() => openPartialReturn(order)} className="rounded-lg bg-green-500/10 px-3 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20">
-                        {order.status === 'active' ? '✓ Record return' : 'Record more returned'}
+                    {deliveryPending && !isFutureOrderStart(order) && (
+                      <button onClick={() => handleMarkDelivered(order)} className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-200 hover:bg-blue-500/20">
+                        ✓ Mark items delivered
                       </button>
                     )}
-                    {order.status === 'returned_pending_payment' && (
-                      <button onClick={() => handleSettle(order.id)} className="rounded-lg bg-gold/10 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/20">
-                        ₹ Record payment
+                    {(order.status === 'active' || order.status === 'partially_returned') && !deliveryPending && (
+                      <button onClick={() => openPartialReturn(order)} className="rounded-lg bg-green-500/10 px-3 py-2 text-xs font-bold text-green-300 hover:bg-green-500/20">
+                        {order.status === 'active' ? '✓ Record return' : 'Record more returned'}
                       </button>
                     )}
                     {order.status === 'settled' && (
@@ -918,40 +1172,38 @@ export const OrdersPage: React.FC = () => {
                   </>
                 }
               >
-                {(order.customerAadhaar || order.customerPan) && (
-                  <p className="text-[10px] text-gray-500">
-                    {order.customerAadhaar && `Aadhaar: ••••${order.customerAadhaar.slice(-4)}`}
-                    {order.customerAadhaar && order.customerPan && ' · '}
-                    {order.customerPan && `PAN: ${order.customerPan}`}
-                  </p>
+                {getOrderDocuments(order).length > 0 && (
+                  <details className="admin-order-history">
+                    <summary>Customer documents ({getOrderDocuments(order).length})</summary>
+                    {getOrderDocuments(order).map((document, index) => (
+                      <p key={`${document.type}-${index}`} className="mt-2">
+                        <strong>{document.customName || customerDocumentLabels[document.type]}:</strong> {document.number}
+                        {document.issuer ? ` · Issued by ${document.issuer}` : ''}
+                      </p>
+                    ))}
+                  </details>
                 )}
-                {order.status === 'partially_returned' && (
-                  <div className="mt-2 rounded-xl border border-orange-400/10 bg-orange-500/5 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-orange-200">Still outstanding</p>
-                    <p className="mt-1 text-xs text-gray-300">{getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ') || 'None'}</p>
-                  </div>
-                )}
-                {(order.missingItems?.length || 0) > 0 && (
-                  <div className="mt-2 rounded-xl border border-red-400/10 bg-red-500/5 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-red-200">
-                      {order.status === 'partially_returned' ? 'Missing · order remains open' : 'Missing / written off'}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-300">{order.missingItems?.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                    {order.missingNote && <p className="mt-1 text-[10px] text-gray-500">Follow-up note: {order.missingNote}</p>}
-                  </div>
-                )}
-                {(order.partialReturns || []).map((entry, index) => (
-                  <p key={`${entry.returnedAt}-${index}`} className="mt-2 text-[10px] leading-5 text-gray-500">
-                    Received {new Date(entry.returnedAt).toLocaleString('en-IN')}: {entry.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}{entry.lateReturnCharge ? ` · Late fee ₹${entry.lateReturnCharge.toLocaleString('en-IN')} (${formatLateDuration(entry.lateHours || 0)} late)` : ''} · Note: {entry.note}
-                  </p>
-                ))}
-                {order.notes && <p className="mt-2 text-xs italic text-gray-500">Note: {order.notes}</p>}
+                {(order.partialReturns?.length || order.missingNote || order.notes) ? (
+                  <details className="admin-order-history">
+                    <summary>Return history and notes</summary>
+                    {(order.partialReturns || []).map((entry, index) => (
+                      <p key={`${entry.returnedAt}-${index}`} className="mt-2">
+                        {new Date(entry.returnedAt).toLocaleString('en-IN')}: {entry.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')}
+                        {entry.lateReturnCharge ? ` · Late fee ₹${entry.lateReturnCharge.toLocaleString('en-IN')} (${formatLateDuration(entry.lateHours || 0)} late)` : ''}
+                        {' · '}{entry.note}
+                      </p>
+                    ))}
+                    {order.missingNote && <p className="mt-2">Missing items: {order.missingNote}</p>}
+                    {order.notes && <p className="mt-2">Order notes: {order.notes}</p>}
+                  </details>
+                ) : null}
               </AdminOrderCard>
             );
           })}
         </div>
       )}
       {invoiceOrder && <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
+      {paymentOrder && <RecordPaymentModal order={paymentOrder} onClose={() => setPaymentOrder(null)} onSave={handleRecordPayment} />}
       {returnOrder && (
         <div className="mobile-dialog-backdrop fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setReturnOrder(null); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="partial-return-title" className="mobile-dialog-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={event => event.stopPropagation()}>
@@ -985,30 +1237,55 @@ export const OrdersPage: React.FC = () => {
               <>
                 <div className="space-y-3">
                   {getOutstandingOrderItems(returnOrder).map(item => (
-                    <label key={item.gearId} className="flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-white/[0.02] p-3">
-                      <span className="text-sm text-white">{item.gearName}<span className="ml-2 text-xs text-gray-500">{item.quantity} still out</span></span>
-                      <input
-                        aria-label={`Quantity of ${item.gearName} returned`}
-                        type="number"
-                        min={0}
-                        max={item.quantity}
-                        step={1}
-                        value={returnQuantities[item.gearId] || 0}
-                        onChange={event => setReturnQuantities(current => ({ ...current, [item.gearId]: Math.min(item.quantity, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))}
-                        className="w-20 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-sm text-white"
-                      />
-                    </label>
+                    <div key={item.gearId} className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                      <label className="flex min-w-0 items-center gap-3">
+                        <input
+                          aria-label={`Mark ${item.gearName} as returned`}
+                          type="checkbox"
+                          checked={(returnQuantities[item.gearId] || 0) > 0}
+                          onChange={event => setReturnQuantities(current => ({
+                            ...current,
+                            [item.gearId]: event.target.checked ? item.quantity : 0,
+                          }))}
+                          className="h-4 w-4 shrink-0 accent-blue-700"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-white">{item.gearName}</span>
+                          <span className="block text-xs text-gray-500">{item.quantity} still out</span>
+                        </span>
+                      </label>
+                      {(returnQuantities[item.gearId] || 0) > 0 && (
+                        <label className="flex shrink-0 items-center gap-2 text-xs text-gray-400">
+                          Received
+                          <input
+                            aria-label={`Quantity of ${item.gearName} returned`}
+                            type="number"
+                            min={1}
+                            max={item.quantity}
+                            step={1}
+                            value={returnQuantities[item.gearId]}
+                            onChange={event => setReturnQuantities(current => ({
+                              ...current,
+                              [item.gearId]: Math.min(item.quantity, Math.max(0, Math.floor(Number(event.target.value) || 0))),
+                            }))}
+                            className="w-16 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-center text-sm text-white"
+                          />
+                          / {item.quantity}
+                        </label>
+                      )}
+                    </div>
                   ))}
                 </div>
                 <label className="mt-4 block text-xs text-gray-400">
-                  Return note (mention items returned or still missing) *
+                  Return note (optional details or missing items)
                   <textarea value={returnNote} onChange={event => { setReturnNote(event.target.value); setReturnError(''); }} rows={3} className={inputCls + ' mt-2 resize-none'} placeholder="E.g. Returned camera body; one battery is still missing." />
                 </label>
                 {returnError && <p role="alert" className="mt-2 text-xs text-red-400">{returnError}</p>}
                 {getOutstandingOrderItems(returnOrder).some(item => item.quantity - (returnQuantities[item.gearId] || 0) > 0) ? (
                   <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <button onClick={() => handlePartialReturn(false)} className="rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Save Partial Return</button>
+                    <button type="button" onClick={() => handlePartialReturn(false)} className="rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Save Partial Return</button>
                     <button
+                      type="button"
                       onClick={() => handlePartialReturn(true)}
                       className="rounded-xl border border-orange-400/30 bg-orange-500/10 py-3 text-sm font-bold text-orange-200 hover:bg-orange-500/20"
                     >Record Missing Items · Keep Order Open</button>
@@ -1016,7 +1293,7 @@ export const OrdersPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="mt-5 flex gap-3">
-                    <button onClick={() => handlePartialReturn(false)} className="flex-1 rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Complete Return</button>
+                    <button type="button" onClick={() => handlePartialReturn(false)} className="flex-1 rounded-xl bg-gold py-3 text-sm font-bold text-obsidian">Complete Return</button>
                     <button onClick={() => setReturnOrder(null)} className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-gray-300">Cancel</button>
                   </div>
                 )}

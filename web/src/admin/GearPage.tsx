@@ -5,6 +5,8 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { GearImageGallery } from '../components/GearImageGallery';
 import { AdminIcon } from './AdminIcon';
+import { AdminMetricCard } from './AdminMetricCard';
+import { AdminPageHeading } from './AdminPageHeading';
 
 const emptyForm: Omit<GearItem, 'id'> = {
   name: '',
@@ -213,40 +215,23 @@ export const GearPage: React.FC = () => {
 
   return (
     <div className="gear-workspace">
-      <div data-theme-contrast className="relative mb-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-5 shadow-xl shadow-indigo-950/20 sm:p-8">
-        <div className="pointer-events-none absolute -right-10 -top-20 h-56 w-56 rounded-full bg-cyan-400/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 right-1/3 h-48 w-48 rounded-full bg-fuchsia-500/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> Equipment workspace
-            </p>
-            <h1 className="text-2xl font-heading font-bold text-white sm:text-3xl">Gear inventory</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Keep your rental catalogue organized. See stock at a glance and update gear details in one place.</p>
-          </div>
-          <button onClick={openCreate} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-sky-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:-translate-y-0.5 hover:from-cyan-200 hover:to-sky-300 focus:outline-none focus:ring-2 focus:ring-cyan-200 sm:w-auto">
+      <AdminPageHeading
+        title="Gear inventory"
+        action={(
+          <button onClick={openCreate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light">
             <AdminIcon name="plus" className="h-4 w-4" /> Add gear
           </button>
-        </div>
-      </div>
+        )}
+      />
 
       <div className="mb-7 grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: 'Gear models', value: gear.length, icon: '🎥', detail: `${totalUnits} total units`, tone: 'from-cyan-500/20 via-blue-500/10 to-blue-500/5', border: 'border-cyan-300/15', iconBg: 'bg-cyan-300/15', color: 'text-cyan-200' },
-          { label: 'Available now', value: totals.available, icon: '✓', detail: 'Ready to rent', tone: 'from-emerald-500/20 via-teal-500/10 to-teal-500/5', border: 'border-emerald-300/15', iconBg: 'bg-emerald-300/15', color: 'text-emerald-200' },
-          { label: 'Currently out', value: totals.out, icon: '↗', detail: 'On active rentals', tone: 'from-orange-500/20 via-amber-500/10 to-amber-500/5', border: 'border-orange-300/15', iconBg: 'bg-orange-300/15', color: 'text-orange-200' },
-          { label: 'Reserved ahead', value: totals.blocked, icon: '◷', detail: 'Blocked for bookings', tone: 'from-violet-500/20 via-fuchsia-500/10 to-fuchsia-500/5', border: 'border-violet-300/15', iconBg: 'bg-violet-300/15', color: 'text-violet-200' },
+          { label: 'Gear models', value: gear.length, icon: '🎥', detail: `${totalUnits} total units`, tone: 'info' as const },
+          { label: 'Available now', value: totals.available, icon: '✓', detail: 'Ready to rent', tone: 'success' as const },
+          { label: 'Currently out', value: totals.out, icon: '↗', detail: 'On active rentals', tone: 'warning' as const },
+          { label: 'Reserved ahead', value: totals.blocked, icon: '◷', detail: 'Blocked for bookings', tone: 'primary' as const },
         ].map(stat => (
-          <article key={stat.label} className={`gear-stat-card group relative overflow-hidden rounded-2xl border ${stat.border} bg-gradient-to-br ${stat.tone} p-4 shadow-lg shadow-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-xl sm:p-5`}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="gear-stat-label text-xs font-medium text-slate-300">{stat.label}</p>
-                <p className={`gear-stat-value mt-2 text-3xl font-bold tracking-tight ${stat.color}`}>{stat.value}</p>
-                <p className="gear-stat-detail mt-1 text-[10px] text-slate-400">{stat.detail}</p>
-              </div>
-              <span className={`gear-stat-icon grid h-10 w-10 place-items-center rounded-xl ${stat.iconBg} text-lg ${stat.color}`}>{stat.icon}</span>
-            </div>
-          </article>
+          <AdminMetricCard key={stat.label} label={stat.label} value={stat.value} detail={stat.detail} icon={stat.icon} tone={stat.tone} />
         ))}
       </div>
 
@@ -262,14 +247,14 @@ export const GearPage: React.FC = () => {
           </label>
         </div>
         <div className="scrollbar-hide flex gap-2 overflow-x-auto">
-          <button onClick={() => setFilterCategory('all')} className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition-all ${filterCategory === 'all' ? 'bg-cyan-300 text-slate-950 shadow-md shadow-cyan-950/20' : 'border border-white/10 bg-white/[0.03] text-gray-400 hover:border-white/20 hover:text-white'}`}>
+          <button type="button" onClick={() => setFilterCategory('all')} aria-pressed={filterCategory === 'all'} className="admin-filter-button shrink-0">
             All gear <span className="ml-1 opacity-70">{gear.length}</span>
           </button>
         {CATEGORIES.map(c => {
           const count = gear.filter(g => g.category === c.value).length;
           if (count === 0) return null;
           return (
-            <button key={c.value} onClick={() => setFilterCategory(c.value)} className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all ${filterCategory === c.value ? 'bg-cyan-300 text-slate-950 shadow-md shadow-cyan-950/20' : 'border border-white/10 bg-white/[0.03] text-gray-400 hover:border-white/20 hover:text-white'}`}>
+            <button key={c.value} type="button" onClick={() => setFilterCategory(c.value)} aria-pressed={filterCategory === c.value} className="admin-filter-button shrink-0">
               <span>{c.emoji}</span>
               <span>{c.label}</span><span className="opacity-70">{count}</span>
             </button>
@@ -425,7 +410,7 @@ export const GearPage: React.FC = () => {
                 onClick={() => { setSelectedGearId(item.id); setSelectedGearImageIndex(0); }}
                 aria-haspopup="dialog"
                 aria-label={`View details for ${item.name}`}
-                className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.02] text-left shadow-lg shadow-black/5 transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/10 focus:outline-none focus:ring-2 focus:ring-cyan-300/50"
+                className="admin-record-card group overflow-hidden rounded-2xl border text-left focus:outline-none"
               >
                 <div className="relative h-28 overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900">
                   <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_25%_15%,rgba(34,211,238,.18),transparent_48%),radial-gradient(ellipse_at_80%_90%,rgba(167,139,250,.16),transparent_52%)] text-4xl opacity-80 transition duration-500 group-hover:scale-105">{catInfo?.emoji || '🎥'}</div>
@@ -444,7 +429,7 @@ export const GearPage: React.FC = () => {
                 <div className="p-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-bold text-white">₹{item.dailyRate.toLocaleString('en-IN')}<span className="ml-1 text-[9px] font-medium text-gray-500">/ day</span></p>
-                    <span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${item.available ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>
+                    <span className={`admin-badge ${item.available ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>
                       {item.available ? '● Listed' : '● Unavailable'}
                     </span>
                   </div>
@@ -497,45 +482,26 @@ export const GearPage: React.FC = () => {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${selectedGear.available ? 'bg-emerald-400/10 text-emerald-200' : 'bg-rose-400/10 text-rose-200'}`}>{selectedGear.available ? '✓ Listed for rent' : '⏸ Unavailable'}</span>
-                {selectedGear.publiclyVisible === false && <span className="rounded-full bg-amber-400/10 px-3 py-1 text-[10px] font-semibold text-amber-200">🔒 Internal only</span>}
-                {selectedGear.rentalTier && <span className="rounded-full bg-violet-400/10 px-3 py-1 text-[10px] font-semibold text-violet-200">{selectedGear.rentalTier === 'hobbyist' ? '📷 Casual hire' : '🎬 Professional'}</span>}
-                {selectedGear.serialNumber && <span className="rounded-full bg-white/[0.06] px-3 py-1 text-[10px] text-gray-300">🏷 Serial: {selectedGear.serialNumber}</span>}
+                <span className={`admin-badge ${selectedGear.available ? 'bg-emerald-400/10 text-emerald-200' : 'bg-rose-400/10 text-rose-200'}`}>{selectedGear.available ? '✓ Listed for rent' : '⏸ Unavailable'}</span>
+                {selectedGear.publiclyVisible === false && <span className="admin-badge bg-amber-400/10 text-amber-200">🔒 Internal only</span>}
+                {selectedGear.rentalTier && <span className="admin-badge bg-violet-400/10 text-violet-200">{selectedGear.rentalTier === 'hobbyist' ? '📷 Casual hire' : '🎬 Professional'}</span>}
+                {selectedGear.serialNumber && <span className="admin-badge bg-slate-500/10 text-slate-300">🏷 Serial: {selectedGear.serialNumber}</span>}
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
-                  { label: 'Total units', value: selectedGear.totalStock, icon: '📦', style: 'from-cyan-400/15 to-blue-500/5 text-cyan-200' },
-                  { label: 'Currently out', value: selectedGearInventory?.out ?? 0, icon: '🚚', style: 'from-orange-400/15 to-amber-500/5 text-orange-200' },
-                  { label: 'Remaining available', value: selectedGearInventory?.available ?? 0, icon: '✓', style: 'from-emerald-400/15 to-teal-500/5 text-emerald-200' },
-                  { label: 'Reserved ahead', value: selectedGearInventory?.blocked ?? 0, icon: '🗓️', style: 'from-violet-400/15 to-fuchsia-500/5 text-violet-200' },
+                  { label: 'Total units', value: selectedGear.totalStock, icon: '📦', tone: 'info' as const },
+                  { label: 'Currently out', value: selectedGearInventory?.out ?? 0, icon: '🚚', tone: 'warning' as const },
+                  { label: 'Remaining available', value: selectedGearInventory?.available ?? 0, icon: '✓', tone: 'success' as const },
+                  { label: 'Reserved ahead', value: selectedGearInventory?.blocked ?? 0, icon: '🗓️', tone: 'primary' as const },
                 ].map(stat => (
-                  <div key={stat.label} className={`rounded-2xl border border-white/[0.07] bg-gradient-to-br ${stat.style} p-3`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-lg">{stat.icon}</span>
-                      <span className="text-2xl font-bold">{stat.value}</span>
-                    </div>
-                    <p className="mt-1 text-[10px] font-medium text-gray-400">{stat.label}</p>
-                  </div>
+                  <AdminMetricCard key={stat.label} label={stat.label} value={stat.value} icon={stat.icon} tone={stat.tone} compact />
                 ))}
               </div>
 
-              <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-cyan-300/10 bg-gradient-to-r from-cyan-400/[0.08] via-blue-400/[0.05] to-violet-400/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-white">📈 Orders in the last 30 days</p>
-                  <p className="mt-1 text-[10px] text-gray-400">Based on order creation date; includes completed and active orders.</p>
-                </div>
-                <div className="flex items-center gap-5">
-                  <div className="text-center">
-                    <p className="text-xl font-bold text-cyan-200">{selectedGearOrders.length}</p>
-                    <p className="text-[9px] uppercase tracking-wide text-gray-500">Orders</p>
-                  </div>
-                  <div className="h-8 w-px bg-white/10" />
-                  <div className="text-center">
-                    <p className="text-xl font-bold text-violet-200">{selectedGearUnitsOrdered}</p>
-                    <p className="text-[9px] uppercase tracking-wide text-gray-500">Units ordered</p>
-                  </div>
-                </div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <AdminMetricCard label="Orders · last 30 days" value={selectedGearOrders.length} detail="Completed and active" tone="info" compact />
+                <AdminMetricCard label="Units ordered · last 30 days" value={selectedGearUnitsOrdered} detail="Across all orders" tone="primary" compact />
               </div>
 
               <div className="mt-4 grid gap-4 sm:grid-cols-2">

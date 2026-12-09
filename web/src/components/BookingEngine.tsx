@@ -58,7 +58,12 @@ interface BookingFormData {
   phone: string;
   email: string;
   eventType: string;
-  date: string;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  squadDetails: string;
+  equipmentDetails: string;
   message: string;
 }
 
@@ -81,7 +86,11 @@ export const BookingEngine: React.FC = () => {
   const [rentalTier, setRentalTier] = useState<RentalTier>('all');
   const [selectedPackage, setSelectedPackage] = useState<EventPackage | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [formData, setFormData] = useState<BookingFormData>({ name: '', phone: '', email: '', eventType: '', date: '', message: '' });
+  const [formData, setFormData] = useState<BookingFormData>({
+    name: '', phone: '', email: '', eventType: '',
+    startDate: '', startTime: '', endDate: '', endTime: '',
+    squadDetails: '', equipmentDetails: '', message: '',
+  });
   const [formErrors, setFormErrors] = useState<Partial<BookingFormData>>({});
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
@@ -149,7 +158,14 @@ export const BookingEngine: React.FC = () => {
     if (!formData.phone.match(/^\d{10}$/)) errors.phone = 'Valid 10-digit phone required';
     if (!formData.email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) errors.email = 'Valid email required';
     if (!formData.eventType) errors.eventType = 'Select an event type';
-    if (!formData.date) errors.date = 'Select a date';
+    if (!formData.startDate) errors.startDate = 'Select a start date';
+    if (!formData.startTime) errors.startTime = 'Select a start time';
+    if (!formData.endDate) errors.endDate = 'Select an end date';
+    if (!formData.endTime) errors.endTime = 'Select an end time';
+    if (
+      formData.startDate && formData.startTime && formData.endDate && formData.endTime
+      && new Date(`${formData.endDate}T${formData.endTime}`) <= new Date(`${formData.startDate}T${formData.startTime}`)
+    ) errors.endTime = 'End date and time must be after the start';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -166,12 +182,21 @@ export const BookingEngine: React.FC = () => {
         customerPhone: formData.phone,
         customerEmail: formData.email,
         eventType: formData.eventType,
-        requestedDate: formData.date,
+        requestedDate: formData.startDate,
+        requestedStartTime: formData.startTime,
+        requestedEndDate: formData.endDate,
+        requestedEndTime: formData.endTime,
+        squadDetails: formData.squadDetails.trim() || undefined,
+        equipmentDetails: formData.equipmentDetails.trim() || undefined,
         message: formData.message.trim(),
       });
       setFormSubmitted(true);
       setTimeout(() => setFormSubmitted(false), 3000);
-      setFormData({ name: '', phone: '', email: '', eventType: '', date: '', message: '' });
+      setFormData({
+        name: '', phone: '', email: '', eventType: '',
+        startDate: '', startTime: '', endDate: '', endTime: '',
+        squadDetails: '', equipmentDetails: '', message: '',
+      });
       setSelectedPackage(null);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Your request could not be sent. Please try again or call us.');
@@ -238,7 +263,11 @@ export const BookingEngine: React.FC = () => {
       });
       setRentalSubmitted(true);
       setCart([]);
-      setFormData({ name: '', phone: '', email: '', eventType: '', date: '', message: '' });
+      setFormData({
+        name: '', phone: '', email: '', eventType: '',
+        startDate: '', startTime: '', endDate: '', endTime: '',
+        squadDetails: '', equipmentDetails: '', message: '',
+      });
       setRentalErrors({});
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Your request could not be sent. Please try again or call us.');
@@ -418,8 +447,30 @@ export const BookingEngine: React.FC = () => {
                       </optgroup>
                     </select>
                     {formErrors.eventType && <p className="text-red-400 text-xs -mt-2">{formErrors.eventType}</p>}
-                    <input type="date" value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})} className={inputClasses} />
-                    {formErrors.date && <p className="text-red-400 text-xs -mt-2">{formErrors.date}</p>}
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="text-xs text-gray-400">
+                        From date
+                        <input aria-label="Event start date" type="date" min={todayString} value={formData.startDate} onChange={e => setFormData({...formData, startDate: e.target.value})} className={inputClasses + ' mt-1'} />
+                        {formErrors.startDate && <span className="mt-1 block text-red-400">{formErrors.startDate}</span>}
+                      </label>
+                      <label className="text-xs text-gray-400">
+                        From time
+                        <input aria-label="Event start time" type="time" value={formData.startTime} onChange={e => setFormData({...formData, startTime: e.target.value})} className={inputClasses + ' mt-1'} />
+                        {formErrors.startTime && <span className="mt-1 block text-red-400">{formErrors.startTime}</span>}
+                      </label>
+                      <label className="text-xs text-gray-400">
+                        To date
+                        <input aria-label="Event end date" type="date" min={formData.startDate || todayString} value={formData.endDate} onChange={e => setFormData({...formData, endDate: e.target.value})} className={inputClasses + ' mt-1'} />
+                        {formErrors.endDate && <span className="mt-1 block text-red-400">{formErrors.endDate}</span>}
+                      </label>
+                      <label className="text-xs text-gray-400">
+                        To time
+                        <input aria-label="Event end time" type="time" value={formData.endTime} onChange={e => setFormData({...formData, endTime: e.target.value})} className={inputClasses + ' mt-1'} />
+                        {formErrors.endTime && <span className="mt-1 block text-red-400">{formErrors.endTime}</span>}
+                      </label>
+                    </div>
+                    <textarea placeholder="Squad / crew details (e.g. team size and roles, optional)" value={formData.squadDetails} onChange={e => setFormData({...formData, squadDetails: e.target.value})} rows={2} className={inputClasses + ' resize-none'} />
+                    <textarea placeholder="Equipment required (optional)" value={formData.equipmentDetails} onChange={e => setFormData({...formData, equipmentDetails: e.target.value})} rows={2} className={inputClasses + ' resize-none'} />
                     <textarea placeholder="Additional details (optional)" value={formData.message} onChange={e => setFormData({...formData, message: e.target.value})} rows={3} className={inputClasses + ' resize-none'} />
                     <button type="submit" disabled={isSubmittingRequest} className="w-full py-4 rounded-xl bg-gold text-obsidian font-bold text-base hover:bg-gold-light transition-colors disabled:cursor-wait disabled:opacity-70">
                       {isSubmittingRequest ? 'Sending…' : 'Check Availability'}

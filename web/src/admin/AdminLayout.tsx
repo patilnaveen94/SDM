@@ -9,6 +9,8 @@ import { AdminIcon, AdminIconName } from './AdminIcon';
 
 const navItems: { label: string; path: string; icon: AdminIconName }[] = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: 'dashboard' },
+  { label: 'Daily Tasks', path: '/admin/daily-tasks', icon: 'tasks' },
+  { label: 'Calendar', path: '/admin/calendar', icon: 'calendar' },
   { label: 'Gear', path: '/admin/gear', icon: 'gear' },
   { label: 'Inventory', path: '/admin/inventory', icon: 'inventory' },
   { label: 'Orders', path: '/admin/orders', icon: 'orders' },
@@ -23,6 +25,8 @@ const navItems: { label: string; path: string; icon: AdminIconName }[] = [
 
 const mobileNavItems: { label: string; path: string; icon: AdminIconName }[] = [
   { label: 'Home', path: '/admin/dashboard', icon: 'dashboard' },
+  { label: 'Tasks', path: '/admin/daily-tasks', icon: 'tasks' },
+  { label: 'Calendar', path: '/admin/calendar', icon: 'calendar' },
   { label: 'Orders', path: '/admin/orders', icon: 'orders' },
   { label: 'Inventory', path: '/admin/inventory', icon: 'inventory' },
   { label: 'Gear', path: '/admin/gear', icon: 'gear' },
@@ -149,7 +153,7 @@ export const AdminLayout: React.FC = () => {
         </div>
       </main>
 
-      <nav aria-label="Quick admin navigation" className="admin-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-white/10 bg-slate-950/95 backdrop-blur-xl lg:hidden">
+      <nav aria-label="Quick admin navigation" className="admin-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-white/10 bg-slate-950/95 backdrop-blur-xl lg:hidden">
         {mobileNavItems.map(item => (
           <NavLink
             key={item.path}

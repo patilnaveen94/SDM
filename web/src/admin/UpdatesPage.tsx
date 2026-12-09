@@ -121,11 +121,9 @@ export const UpdatesPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        icon="updates"
         title="Updates & Feed"
-        description="Publish announcements, new gear, and recent shoots."
         action={(
-          <button onClick={openCreate} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light sm:w-auto">
+          <button onClick={openCreate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-obsidian transition hover:bg-gold-light">
             <AdminIcon name="plus" className="h-4 w-4" /> New post
           </button>
         )}
@@ -208,24 +206,24 @@ export const UpdatesPage: React.FC = () => {
       {updates.length === 0 ? (
         <div className="text-center py-20 text-gray-500"><p className="text-4xl mb-3">📢</p><p>No posts yet. Create your first update.</p></div>
       ) : (
-        <div className="space-y-4">
+        <div className="admin-record-list">
           {[...updates].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(post => (
-            <div key={post.id} className="bg-white/[0.03] border border-white/5 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 sm:flex-row">
+            <div key={post.id} className="admin-record-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:p-5">
               {post.image && <img src={post.image} alt="" className="h-20 w-20 flex-shrink-0 rounded-xl bg-black/10 p-1 object-contain" />}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">{typeLabels[post.type]}</span>
-                  {post.images && post.images.length > 1 && <span className="text-[10px] text-gray-500">{post.images.length} photos</span>}
-                  <span className={`text-[10px] px-2 py-0.5 rounded ${post.published ? 'bg-green-500/10 text-green-400' : 'bg-yellow-500/10 text-yellow-400'}`}>
+                  <span className="admin-badge bg-slate-500/10 text-slate-300">{typeLabels[post.type]}</span>
+                  {post.images && post.images.length > 1 && <span className="admin-badge bg-slate-500/10 text-slate-300">{post.images.length} photos</span>}
+                  <span className={`admin-badge ${post.published ? 'bg-green-500/10 text-green-400' : 'bg-yellow-500/10 text-yellow-400'}`}>
                     {post.published ? 'Published' : 'Draft'}
                   </span>
-                  {post.showAsPopup && <span className="rounded bg-gold/10 px-2 py-0.5 text-[10px] text-gold">Popup</span>}
+                  {post.showAsPopup && <span className="admin-badge bg-gold/10 text-gold">Popup</span>}
                 </div>
                 <h3 className="text-white font-semibold mt-1">{post.title}</h3>
                 <p className="text-gray-500 text-xs mt-1 line-clamp-2">{post.description}</p>
                 <p className="text-[10px] text-gray-600 mt-2">{new Date(post.createdAt).toLocaleDateString()}</p>
               </div>
-              <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-col sm:flex-shrink-0">
+              <div className="admin-list-actions grid grid-cols-3 gap-2 sm:flex sm:flex-col sm:flex-shrink-0">
                 <button onClick={() => openEdit(post)} className="px-3 py-1.5 rounded-lg bg-white/5 text-gray-300 text-xs">Edit</button>
                 <button onClick={() => togglePublish(post.id, post.published)} className="px-3 py-1.5 rounded-lg bg-white/5 text-gray-300 text-xs">{post.published ? 'Unpublish' : 'Publish'}</button>
                 <button onClick={() => handleDelete(post.id)} className="px-3 py-1.5 rounded-lg bg-red-500/5 text-red-400 text-xs">Delete</button>

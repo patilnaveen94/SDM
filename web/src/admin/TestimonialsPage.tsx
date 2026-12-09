@@ -57,16 +57,14 @@ export const TestimonialsPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        icon="testimonials"
         title="Customer Testimonials"
-        description="Review submissions before they appear publicly. Contact details are admin-only."
       />
 
       {error && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
 
       <div className="mb-5 flex flex-wrap gap-2">
         {(['pending', 'approved', 'all'] as const).map(value => (
-          <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-lg px-3 py-2 text-xs font-medium ${filter === value ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}>
+          <button key={value} type="button" onClick={() => setFilter(value)} aria-pressed={filter === value} className="admin-filter-button shrink-0">
             {value === 'pending' ? `Pending approval (${pendingCount})` : value === 'approved' ? 'Approved' : 'All'}
           </button>
         ))}
@@ -79,14 +77,14 @@ export const TestimonialsPage: React.FC = () => {
           {testimonials.length === 0 ? 'No customer testimonials submitted yet.' : 'No testimonials in this view.'}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="admin-record-list">
           {visibleTestimonials.map(testimonial => (
-            <article key={testimonial.id} className="flex flex-col gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-4 sm:flex-row sm:p-5">
+            <article key={testimonial.id} className="admin-record-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:p-5">
               <img src={testimonial.photoUrl} alt={`${testimonial.customerName}'s submitted photo`} className="h-24 w-24 rounded-xl bg-black/10 p-1 object-contain" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold text-white">{testimonial.customerName}</h2>
-                  <span className={`rounded px-2 py-0.5 text-[10px] ${testimonial.approved ? 'bg-green-500/10 text-green-400' : 'bg-amber-500/10 text-amber-300'}`}>
+                  <span className={`admin-badge ${testimonial.approved ? 'bg-green-500/10 text-green-400' : 'bg-amber-500/10 text-amber-300'}`}>
                     {testimonial.approved ? 'Approved' : 'Pending'}
                   </span>
                 </div>
@@ -96,7 +94,7 @@ export const TestimonialsPage: React.FC = () => {
                 <p className="mt-3 whitespace-pre-line text-sm leading-6 text-gray-300">{testimonial.testimony}</p>
                 <p className="mt-2 text-[10px] text-gray-600">{new Date(testimonial.createdAt).toLocaleString('en-IN')}</p>
               </div>
-              <div className="flex gap-2 sm:flex-col">
+              <div className="admin-list-actions flex gap-2 sm:flex-col">
                 <button type="button" disabled={busyId === testimonial.id} onClick={() => void handleApproval(testimonial)} className="flex-1 rounded-lg bg-gold/10 px-3 py-2 text-xs font-semibold text-gold disabled:opacity-50 sm:flex-none">
                   {testimonial.approved ? 'Unpublish' : 'Approve & publish'}
                 </button>

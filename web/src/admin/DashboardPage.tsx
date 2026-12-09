@@ -4,11 +4,15 @@ import {
   getGearInventoryBreakdown,
   getOrders,
   getActiveOrders,
+  getPendingDeliveryOrders,
+  markOrderDelivered,
   getOverdueOrders,
   getPendingPaymentOrders,
   getPartiallyReturnedOrders,
   getOutstandingOrderItems,
   getOrderBalance,
+  getOrderPayments,
+  getOrderPaymentDateKey,
   getOrderReturnDeadline,
   getCustomerProfiles,
   getQuoteRequests,
@@ -17,16 +21,20 @@ import {
   getQuotations,
   addQuoteRequest,
   isFutureOrderStart,
-  settleOrder,
+  recordOrderPayment,
+  Order,
   QuoteRequest,
   SavedQuotation,
 } from '../store/dataStore';
 import { QuotationModal } from './QuotationModal';
-import { AdminCalendar } from './AdminCalendar';
+import { AdminPageHeading } from './AdminPageHeading';
+import { AdminMetricCard, AdminMetricTone } from './AdminMetricCard';
 import { AdminIcon } from './AdminIcon';
+import { DailyTasksList, getDailyTasks } from './DailyTasks';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { AdminOrderCard } from './AdminOrderCard';
+import { RecordPaymentModal } from './RecordPaymentModal';
 
 interface DetailRow {
   title: string;
@@ -50,6 +58,7 @@ interface ActiveQuotation {
 export const DashboardPage: React.FC = () => {
   const [, setRefresh] = useState(0);
   const [detail, setDetail] = useState<DashboardDetail | null>(null);
+  const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   useBodyScrollLock(Boolean(detail));
   const [activeQuotation, setActiveQuotation] = useState<ActiveQuotation | null>(null);
   const navigate = useNavigate();
@@ -65,6 +74,7 @@ export const DashboardPage: React.FC = () => {
   const inventory = getGearInventoryBreakdown();
   const orders = getOrders();
   const activeOrders = getActiveOrders();
+  const pendingDelivery = getPendingDeliveryOrders();
   const overdueOrders = getOverdueOrders();
   const pendingPayment = getPendingPaymentOrders();
   const partiallyReturned = getPartiallyReturnedOrders();
@@ -94,8 +104,15 @@ export const DashboardPage: React.FC = () => {
   const onlineEnquiries = openQuotes;
   const today = new Date();
   const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todayPayments = orders.flatMap(order =>
+    getOrderPayments(order)
+      .filter(payment => getOrderPaymentDateKey(payment.paidAt) === todayString)
+      .map(payment => ({ order, payment })),
+  );
+  const todayCollection = todayPayments.reduce((sum, entry) => sum + entry.payment.amount, 0);
   const rentOutOrders = activeOrders.filter(order => order.type === 'rental' && !isFutureOrderStart(order));
-  const deliveryToday = activeOrders.filter(order => order.type === 'rental' && order.startDate === todayString);
+  const deliveryToday = pendingDelivery.filter(order => order.startDate === todayString);
+  const futureBookings = pendingDelivery.filter(order => order.startDate > todayString);
   const receiveToday = activeOrders.filter(order => order.type === 'rental' && order.endDate === todayString);
   const pendingAmount = [...activeOrders, ...pendingPayment].reduce((sum, order) => sum + getOrderBalance(order), 0);
   const availableUnits = inventory.reduce((sum, item) => sum + item.available, 0);
@@ -122,10 +139,21 @@ export const DashboardPage: React.FC = () => {
         title: order.customerName,
         description: `${order.status === 'partially_returned' ? `Still out: ${getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ` : ''}${order.missingItems?.length ? `Missing: ${order.missingItems.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ` : ''}${order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ${order.startDate}${order.startTime ? ` ${order.startTime}` : ''} – ${order.endDate}${order.endTime ? ` ${order.endTime}` : ''}${order.missingNote ? ` · Follow-up note: ${order.missingNote}` : order.partialReturns?.length ? ` · Note: ${order.partialReturns[order.partialReturns.length - 1].note}` : ''}`,
         value: `₹${order.totalAmount.toLocaleString('en-IN')}`,
-        returnOrderId: order.status === 'active' || order.status === 'partially_returned' ? order.id : undefined,
+        returnOrderId: order.deliveryStatus !== 'pending' && (order.status === 'active' || order.status === 'partially_returned') ? order.id : undefined,
       })),
     });
   };
+
+  const showTodayCollections = () => setDetail({
+    title: "Today's collections",
+    rows: todayPayments
+      .sort((first, second) => second.payment.paidAt.localeCompare(first.payment.paidAt))
+      .map(({ order, payment }) => ({
+        title: order.customerName,
+        description: `Order ${order.id} · ${order.items.map(item => `${item.gearName} ×${item.quantity}`).join(', ')} · ${new Date(payment.paidAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`,
+        value: `₹${payment.amount.toLocaleString('en-IN')}`,
+      })),
+  });
 
   const showAllGear = () => {
     setDetail({
@@ -153,7 +181,7 @@ export const DashboardPage: React.FC = () => {
       title: request.customerName,
       description: request.requestType === 'rental'
         ? `${request.rentalItems?.map(item => `${item.gearName} ×${item.quantity}`).join(', ') || 'Gear rental'} · ${request.requestedDate}${request.requestedEndDate ? ` to ${request.requestedEndDate}` : ''}${request.message ? ` · ${request.message}` : ''}`
-        : `${request.eventType} · Requested for ${request.requestedDate}${request.message ? ` · ${request.message}` : ''}`,
+        : `${request.eventType} · ${request.requestedDate}${request.requestedStartTime ? ` ${request.requestedStartTime}` : ''} to ${request.requestedEndDate || request.requestedDate}${request.requestedEndTime ? ` ${request.requestedEndTime}` : ''}${request.squadDetails ? ` · Squad: ${request.squadDetails}` : ''}${request.equipmentDetails ? ` · Equipment: ${request.equipmentDetails}` : ''}${request.message ? ` · ${request.message}` : ''}`,
       value: `${request.status === 'approved' ? 'Approved · ' : 'Pending · '}${request.customerPhone}${request.customerEmail ? ` · ${request.customerEmail}` : ''}`,
     })),
     quoteRequests: openQuotes,
@@ -190,7 +218,19 @@ export const DashboardPage: React.FC = () => {
   });
 
   const handleReceiveItem = (id: string) => navigate('/admin/orders', { state: { returnOrderId: id } });
-  const handleSettle = (id: string) => { settleOrder(id); reload(); };
+  const handleMarkDelivered = (order: Order) => {
+    if (!markOrderDelivered(order.id)) {
+      window.alert('This booking cannot be marked as delivered before its scheduled start time.');
+      return;
+    }
+    reload();
+  };
+  const handleRecordPayment = (amount: number): boolean => {
+    if (!paymentOrder || !recordOrderPayment(paymentOrder.id, amount)) return false;
+    setPaymentOrder(null);
+    reload();
+    return true;
+  };
   const handleCloseInquiry = (id: string) => {
     if (!closeQuoteRequest(id)) {
       window.alert('This inquiry could not be closed. It may already be converted or no longer exist.');
@@ -213,7 +253,8 @@ export const DashboardPage: React.FC = () => {
     setActiveQuotation({ request: quotation });
   };
 
-  const stats = [
+  const stats: Array<{ label: string; value: string | number; icon: string; tone: string; onClick: () => void; detail?: string }> = [
+    { label: "Today's collection", value: `₹${todayCollection.toLocaleString('en-IN')}`, icon: '₹', tone: 'green', onClick: showTodayCollections, detail: `${todayPayments.length} payment${todayPayments.length === 1 ? '' : 's'} received` },
     { label: 'Rent Out', value: itemsOut, icon: '↗', tone: 'orange', onClick: () => showOrders('Equipment currently rented out', rentOutOrders) },
     { label: 'Delivery Today', value: deliveryToday.length, icon: '⇢', tone: 'blue', onClick: () => showOrders('Deliveries scheduled today', deliveryToday) },
     { label: 'Receive Today', value: receiveToday.length, icon: '↓', tone: 'green', onClick: () => showOrders('Equipment due back today', receiveToday) },
@@ -231,26 +272,33 @@ export const DashboardPage: React.FC = () => {
     { label: 'Saved Quotations', value: savedQuotations.length, icon: '▤', tone: 'blue', onClick: showSavedQuotations },
     { label: 'Total Gear Items', value: inventory.length, icon: '◉', tone: 'purple', onClick: showAllGear },
   ];
-  const priorityStats = stats.filter(stat => ['Rent Out', 'Delivery Today', 'Receive Today', 'Overdue Returns'].includes(stat.label));
+  const priorityStats = stats.filter(stat => ["Today's collection", 'Rent Out', 'Delivery Today', 'Receive Today', 'Overdue Returns', 'Pending Payments', 'Online Enquiries'].includes(stat.label));
   const businessStats = stats.filter(stat => !priorityStats.includes(stat));
+  const metricTone = (tone: string): AdminMetricTone => {
+    if (tone === 'green' || tone === 'teal') return 'success';
+    if (tone === 'red') return 'danger';
+    if (tone === 'orange' || tone === 'amber') return 'warning';
+    if (tone === 'purple') return 'primary';
+    return 'info';
+  };
+  const dailyTasks = getDailyTasks(orders, {
+    onReceive: handleReceiveItem,
+    onCollect: setPaymentOrder,
+    onMarkDelivered: handleMarkDelivered,
+  });
   const renderStats = (items: typeof stats) => (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
       {items.map(stat => (
-        <button
-          type="button"
+        <AdminMetricCard
           key={stat.label}
+          label={stat.label}
+          value={stat.value}
+          detail={stat.detail}
+          icon={stat.icon}
+          tone={metricTone(stat.tone)}
           onClick={stat.onClick}
-          aria-label={`View details for ${stat.label}`}
-          className={`dashboard-stat-card dashboard-stat-${stat.tone} group relative min-h-[132px] overflow-hidden rounded-2xl border p-4 text-left transition duration-300 hover:-translate-y-1 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-white/30 sm:min-h-[150px] sm:p-5`}
-        >
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <span className="dashboard-stat-icon grid h-10 w-10 place-items-center rounded-xl text-lg font-bold">{stat.icon}</span>
-            <span className="dashboard-stat-hint rounded-full bg-black/10 px-2 py-1 text-[9px] font-medium opacity-70 transition group-hover:opacity-100">Details ↗</span>
-          </div>
-          <div className="dashboard-stat-value text-3xl font-bold tracking-tight sm:text-4xl">{stat.value}</div>
-          <div className="dashboard-stat-label mt-1 text-[11px] font-semibold leading-4 sm:text-xs">{stat.label}</div>
-          <div className="dashboard-stat-glow pointer-events-none absolute -bottom-10 -right-7 h-24 w-24 rounded-full blur-2xl" />
-        </button>
+          actionLabel="Details"
+        />
       ))}
     </div>
   );
@@ -261,17 +309,10 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="dashboard-page">
-      <div data-theme-contrast className="dashboard-welcome mb-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-950 via-slate-900 to-cyan-950 p-5 shadow-xl shadow-indigo-950/15 sm:mb-8 sm:p-7">
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div>
-            <p className="mb-2 flex items-center gap-2 text-xs font-medium text-cyan-100/80">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-white/10"><AdminIcon name="calendar" className="h-4 w-4" /></span>
-              {today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            </p>
-            <h1 className="text-2xl font-heading font-bold tracking-tight text-white sm:text-3xl">Good {today.getHours() < 12 ? 'morning' : today.getHours() < 17 ? 'afternoon' : 'evening'}, Admin</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">Here’s your business at a glance. Review today’s gear movements, bookings, and customer activity.</p>
-          </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
+      <AdminPageHeading
+        title="Dashboard"
+        action={(
+          <>
             <button
               onClick={createBlankQuotation}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:border-cyan-200/40 hover:bg-cyan-300/[0.14]"
@@ -281,9 +322,25 @@ export const DashboardPage: React.FC = () => {
             <Link to="/admin/orders" className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-gray-200 transition hover:border-white/20 hover:bg-white/[0.08]">
               <AdminIcon name="orders" className="h-4 w-4" /> Orders
             </Link>
+            <Link to="/admin/calendar" className="inline-flex items-center justify-center gap-2 rounded-lg border border-blue-300/20 bg-blue-300/[0.06] px-3 py-2 text-xs font-semibold text-blue-800 transition hover:bg-blue-300/[0.12] dark:text-blue-200">
+              <AdminIcon name="calendar" className="h-4 w-4" /> Calendar
+            </Link>
+          </>
+        )}
+      />
+
+      <section className="mb-8">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-white sm:text-base">Today's tasks</h2>
+            <p className="mt-1 text-[10px] text-gray-500 sm:text-xs">Deliveries, returns, overdue items, and payments that need action</p>
           </div>
+          <Link to="/admin/daily-tasks" className="admin-badge border border-amber-300/15 bg-amber-300/[0.06] text-amber-800 transition hover:bg-amber-300/[0.14] dark:text-amber-200">
+            View all {dailyTasks.length ? `· ${dailyTasks.length}` : ''}
+          </Link>
         </div>
-      </div>
+        <DailyTasksList tasks={dailyTasks} />
+      </section>
 
       <section className="mb-8">
         <div className="mb-3 flex items-end justify-between gap-3">
@@ -291,7 +348,7 @@ export const DashboardPage: React.FC = () => {
             <h2 className="text-sm font-bold text-white sm:text-base">Today at a glance</h2>
             <p className="mt-1 text-[10px] text-gray-500 sm:text-xs">Tap a card to open its details</p>
           </div>
-          <span className="rounded-full border border-cyan-300/15 bg-cyan-300/[0.06] px-2.5 py-1 text-[10px] font-semibold text-cyan-200">Live overview</span>
+          <span className="admin-badge border border-cyan-300/15 bg-cyan-300/[0.06] text-cyan-200">Live overview</span>
         </div>
         {renderStats(priorityStats)}
       </section>
@@ -303,7 +360,35 @@ export const DashboardPage: React.FC = () => {
         {renderStats(businessStats)}
       </section>
 
-      <AdminCalendar orders={orders} />
+      {futureBookings.length > 0 && (
+        <section className="mb-8">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-white sm:text-base">Advance bookings</h2>
+              <p className="mt-1 text-[10px] text-gray-500 sm:text-xs">Reserved orders waiting for their scheduled delivery date</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/orders', { state: { orderFilter: 'upcoming' } })}
+              className="rounded-lg border border-blue-300/20 bg-blue-300/[0.06] px-3 py-2 text-xs font-semibold text-blue-800 transition hover:bg-blue-300/[0.12] dark:text-blue-200"
+            >
+              View all
+            </button>
+          </div>
+          <div className="admin-order-list">
+            {futureBookings
+              .slice()
+              .sort((first, second) => `${first.startDate} ${first.startTime || ''}`.localeCompare(`${second.startDate} ${second.startTime || ''}`))
+              .map(order => (
+                <AdminOrderCard key={order.id} order={order} emphasis="upcoming">
+                  <p className="text-xs text-blue-800 dark:text-blue-200">
+                    Delivery scheduled for {order.startDate}{order.startTime ? ` at ${order.startTime}` : ''}
+                  </p>
+                </AdminOrderCard>
+              ))}
+          </div>
+        </section>
+      )}
 
       <div className="mb-8">
         <Link to="/admin/inventory" className="inline-flex items-center gap-2 rounded-xl border border-gold/20 bg-gold/5 px-4 py-3 text-sm font-medium text-gold hover:bg-gold/10">
@@ -312,8 +397,8 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {pendingAmount > 0 && (
-        <div className="mb-8 p-4 rounded-2xl bg-yellow-500/5 border border-yellow-500/20">
-          <p className="text-yellow-400 font-medium text-sm">💰 Pending collections: ₹{pendingAmount.toLocaleString('en-IN')}</p>
+        <div className="mb-8 rounded-2xl border border-yellow-500/20 bg-yellow-500/5 p-4">
+          <p className="text-sm font-medium text-yellow-400">Outstanding order balance: ₹{pendingAmount.toLocaleString('en-IN')}</p>
         </div>
       )}
 
@@ -336,7 +421,7 @@ export const DashboardPage: React.FC = () => {
       {overdueOrders.length > 0 && (
         <div className="mb-8">
           <h2 className="text-lg font-semibold text-red-400 mb-4">⚠️ Overdue — Item Not Returned</h2>
-          <div className="space-y-3">
+          <div className="admin-order-list">
             {overdueOrders.map(order => (
               <AdminOrderCard
                 key={order.id}
@@ -369,7 +454,7 @@ export const DashboardPage: React.FC = () => {
             <h2 className="text-lg font-semibold text-red-400">🔔 Missing gear — order remains open</h2>
             <p className="mt-1 text-xs text-gray-500">These orders stay active until every item is received. This reminder remains here for staff follow-up.</p>
           </div>
-          <div className="space-y-3">
+          <div className="admin-order-list">
             {missingFollowUps.map(order => (
               <AdminOrderCard
                 key={order.id}
@@ -377,11 +462,7 @@ export const DashboardPage: React.FC = () => {
                 emphasis="missing"
                 actions={<button onClick={() => handleReceiveItem(order.id)} className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/20">Record follow-up</button>}
               >
-                <div className="rounded-xl border border-rose-400/10 bg-rose-500/[0.04] p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-rose-200">Still out</p>
-                  <p className="mt-1 text-xs text-gray-300">{getOutstandingOrderItems(order).map(item => `${item.gearName} ×${item.quantity}`).join(', ')}</p>
-                  {order.missingNote && <p className="mt-1 text-xs text-rose-200">Last note: {order.missingNote}</p>}
-                </div>
+                {order.missingNote && <p className="text-[10px] text-gray-500">Follow-up: {order.missingNote}</p>}
               </AdminOrderCard>
             ))}
           </div>
@@ -391,13 +472,13 @@ export const DashboardPage: React.FC = () => {
       {pendingPayment.length > 0 && (
         <div className="mb-8">
           <h2 className="text-lg font-semibold text-yellow-400 mb-4">💳 Pending Payments — Items Returned</h2>
-          <div className="space-y-3">
+          <div className="admin-order-list">
             {pendingPayment.map(order => (
               <AdminOrderCard
                 key={order.id}
                 order={order}
                 emphasis="payment"
-                actions={<button onClick={() => handleSettle(order.id)} className="rounded-lg bg-gold/10 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/20">₹ Record payment</button>}
+                paymentAction={<button type="button" onClick={() => setPaymentOrder(order)} className="rounded-lg bg-gold/10 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/20">₹ Record payment</button>}
               >
                 <p className="text-xs text-violet-200">Payment pending · {order.days} hire day{order.days === 1 ? '' : 's'}</p>
               </AdminOrderCard>
@@ -411,7 +492,7 @@ export const DashboardPage: React.FC = () => {
         {generalActiveOrders.length === 0 ? (
           <p className="text-gray-500 text-sm py-6">{activeOrders.length === 0 ? 'No active orders. All items are back.' : 'No other active orders to show.'}</p>
         ) : (
-          <div className="space-y-3">
+          <div className="admin-order-list">
             {generalActiveOrders.map(order => (
               <AdminOrderCard
                 key={order.id}
@@ -470,6 +551,14 @@ export const DashboardPage: React.FC = () => {
                       <p className="mt-1 text-gray-500">{request.requestedDate}{request.requestedEndDate ? ` – ${request.requestedEndDate}` : ''}{typeof request.estimatedTotal === 'number' ? ` · Estimate ₹${request.estimatedTotal.toLocaleString('en-IN')}` : ''}</p>
                     </>
                   )}
+                  {request.requestType !== 'rental' && (
+                    <>
+                      <p className="mt-1 text-gray-400">{request.eventType} · {request.requestedDate}{request.requestedStartTime ? ` ${request.requestedStartTime}` : ''} – {request.requestedEndDate || request.requestedDate}{request.requestedEndTime ? ` ${request.requestedEndTime}` : ''}</p>
+                      {request.squadDetails && <p className="mt-1 text-gray-500">Squad: {request.squadDetails}</p>}
+                      {request.equipmentDetails && <p className="mt-1 text-gray-500">Equipment: {request.equipmentDetails}</p>}
+                      {request.message && <p className="mt-1 text-gray-500">Additional details: {request.message}</p>}
+                    </>
+                  )}
                   <p className="mt-1 text-gray-500">{request.customerPhone}{request.customerEmail ? ` · ${request.customerEmail}` : ''}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -523,6 +612,7 @@ export const DashboardPage: React.FC = () => {
           onClose={() => setActiveQuotation(null)}
         />
       )}
+      {paymentOrder && <RecordPaymentModal order={paymentOrder} onClose={() => setPaymentOrder(null)} onSave={handleRecordPayment} />}
     </div>
   );
 };

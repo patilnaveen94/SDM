@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PublicSite } from './pages/PublicSite';
 import { AdminLogin } from './admin/AdminLogin';
 import { AdminLayout } from './admin/AdminLayout';
 import { DashboardPage } from './admin/DashboardPage';
+import { DailyTasksPage } from './admin/DailyTasksPage';
 import { GearPage } from './admin/GearPage';
 import { InventoryPage } from './admin/InventoryPage';
 import { OrdersPage } from './admin/OrdersPage';
@@ -13,6 +14,8 @@ import { MediaPage } from './admin/MediaPage';
 import { PartnersPage } from './admin/PartnersPage';
 import { TestimonialsPage } from './admin/TestimonialsPage';
 import { BillingSettingsPage } from './admin/BillingSettingsPage';
+
+const CalendarPage = lazy(() => import('./admin/CalendarPage').then(module => ({ default: module.CalendarPage })));
 
 const AdminPwaSetup: React.FC = () => {
   const { pathname } = useLocation();
@@ -95,6 +98,12 @@ const App: React.FC = () => {
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route element={<AdminLayout />}>
           <Route path="/admin/dashboard" element={<DashboardPage />} />
+          <Route path="/admin/daily-tasks" element={<DailyTasksPage />} />
+          <Route path="/admin/calendar" element={(
+            <Suspense fallback={<div role="status" className="admin-record-card rounded-xl p-5 text-sm text-slate-600 dark:text-gray-400">Loading calendar...</div>}>
+              <CalendarPage />
+            </Suspense>
+          )} />
           <Route path="/admin/gear" element={<GearPage />} />
           <Route path="/admin/inventory" element={<InventoryPage />} />
           <Route path="/admin/orders" element={<OrdersPage />} />

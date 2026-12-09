@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { getGearInventoryBreakdown, getOrders, isFutureOrderStart } from '../store/dataStore';
 import { AdminPageHeading } from './AdminPageHeading';
+import { AdminMetricCard } from './AdminMetricCard';
 
 type InventoryFilter = 'all' | 'available' | 'out' | 'blocked' | 'missing';
 
@@ -36,23 +37,14 @@ export const InventoryPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        icon="inventory"
         title="Inventory"
-        description="Track available equipment, active rentals, and upcoming reservations."
       />
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-8">
-        {[
-          { label: 'Available now', value: totals.available, color: 'text-green-400' },
-          { label: 'Currently out', value: totals.out, color: 'text-orange-400' },
-          { label: 'Missing / written off', value: totals.missing, color: 'text-red-400' },
-          { label: 'Blocked for future orders', value: totals.blocked, color: 'text-blue-400' },
-        ].map(stat => (
-          <div key={stat.label} className="bg-white/[0.03] border border-white/5 rounded-2xl p-4 sm:p-5">
-            <div className={`text-2xl font-bold ${stat.color}`}>{stat.value}</div>
-            <div className="text-xs text-gray-500 mt-1">{stat.label} units</div>
-          </div>
-        ))}
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <AdminMetricCard label="Available now" value={totals.available} detail="Units ready for hire" tone="success" />
+        <AdminMetricCard label="Currently out" value={totals.out} detail="Units with customers" tone="warning" />
+        <AdminMetricCard label="Missing / written off" value={totals.missing} detail="Units requiring follow-up" tone="danger" />
+        <AdminMetricCard label="Blocked for future orders" value={totals.blocked} detail="Units reserved ahead" tone="info" />
       </div>
 
       <div className="-mx-4 mb-6 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
@@ -60,7 +52,9 @@ export const InventoryPage: React.FC = () => {
           <button
             key={option.key}
             onClick={() => setFilter(option.key)}
-            className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors ${filter === option.key ? 'bg-white text-obsidian' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`}
+            type="button"
+            aria-pressed={filter === option.key}
+            className="admin-filter-button shrink-0"
           >
             {option.label} ({option.count})
           </button>
@@ -70,7 +64,7 @@ export const InventoryPage: React.FC = () => {
       {filteredInventory.length === 0 ? (
         <div className="text-center py-16 text-gray-500">No gear matches this inventory view.</div>
       ) : (
-        <div className="space-y-3">
+        <div className="admin-record-list">
           {filteredInventory.map(({ gear, available, out, blocked, missing }) => {
             const futureReservations = orders.flatMap(order => {
               const quantity = order.items
@@ -80,7 +74,7 @@ export const InventoryPage: React.FC = () => {
             });
 
             return (
-              <article key={gear.id} className="bg-white/[0.03] border border-white/5 rounded-2xl p-5">
+              <article key={gear.id} className="admin-record-card rounded-2xl p-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="min-w-0">
                     <h2 className="text-white font-semibold">{gear.name}</h2>
