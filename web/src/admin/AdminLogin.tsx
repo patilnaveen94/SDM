@@ -4,6 +4,7 @@ import { adminLogin, isAdminLoggedIn } from '../store/dataStore';
 import { hasAdminPasswordSetupSession, setAdminPassword } from '../store/backend';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { AdminInstallButton } from './AdminInstallButton';
+import './admin.css';
 
 export const AdminLogin: React.FC = () => {
   const [setupPassword, setSetupPassword] = useState(false);
@@ -75,7 +76,7 @@ export const AdminLogin: React.FC = () => {
         <AdminInstallButton />
         <div className="mb-8 text-center">
           <span className="admin-login-mark mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl text-xl font-bold">S</span>
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-500">Management workspace</p>
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-gray-500">Management workspace</p>
           <h1 className="text-2xl font-heading font-bold text-white">SDM Admin</h1>
           <p className="text-gray-500 text-sm mt-2">
             {setupPassword ? 'Create a password to finish setting up your administrator account' : 'Sign in to manage your business'}

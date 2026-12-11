@@ -5,6 +5,7 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { AdminIcon } from './AdminIcon';
 import { AdminPageHeading } from './AdminPageHeading';
+import { confirmAction } from './ui/feedback';
 
 export const UpdatesPage: React.FC = () => {
   const [updates, setUpdates] = useState(getUpdates());
@@ -107,7 +108,8 @@ export const UpdatesPage: React.FC = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('Delete this update?')) { deleteUpdate(id); refresh(); }
+    void confirmAction({ title: 'Delete this update?', message: 'It will be removed from the website.', confirmLabel: 'Delete', danger: true })
+      .then(accepted => { if (accepted) { deleteUpdate(id); refresh(); } });
   };
 
   const togglePublish = (id: string, published: boolean) => {

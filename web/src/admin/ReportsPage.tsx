@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
+import { useDataVersion } from './useDataVersion';
 import { getGearInventoryBreakdown, getLateReturnFees, getOrderBalance, getOrderPayments, getOrderPaymentDateKey, getOrders, getQuoteRequests, isOnlineInquiry, Order, QuoteRequest } from '../store/dataStore';
 import { AdminIcon } from './AdminIcon';
 import { AdminMetricCard } from './AdminMetricCard';
 import { AdminPageHeading } from './AdminPageHeading';
+import { downloadCsv } from '../lib/csv';
 
 type ReportPeriod = 'week' | 'month' | 'custom';
 
@@ -36,21 +38,6 @@ function getWeekStart(date: Date): Date {
   return start;
 }
 
-function escapeCsv(value: string | number): string {
-  const text = String(value);
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function downloadCsv(filename: string, rows: Array<Array<string | number>>): void {
-  const csv = `\uFEFF${rows.map(row => row.map(escapeCsv).join(',')).join('\r\n')}`;
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 function formatCurrency(value: number): string {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
@@ -75,6 +62,7 @@ export const ReportsPage: React.FC = () => {
   const [startDate, setStartDate] = useState(localDateString(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [endDate, setEndDate] = useState(today);
 
+  useDataVersion();
   const allOrders = getOrders();
   const inventory = getGearInventoryBreakdown();
   const periodOrders = allOrders.filter(order => {
@@ -193,8 +181,8 @@ export const ReportsPage: React.FC = () => {
       ...gearSummary.map((item, index) => [index + 1, item.name, item.quantity, item.hirePeriods, item.estimatedValue]),
       [],
       ['Inventory snapshot as of export'],
-      ['Gear', 'Total stock', 'Available now', 'Currently out', 'Reserved for future orders', 'Missing / written off'],
-      ...inventory.map(item => [item.gear.name, item.gear.totalStock, item.available, item.out, item.blocked, item.missing]),
+      ['Gear', 'Total stock', 'Available now', 'Currently out', 'Reserved today', 'Booked ahead', 'Missing / written off'],
+      ...inventory.map(item => [item.gear.name, item.gear.totalStock, item.available, item.out, item.blocked, item.upcoming, item.missing]),
       [],
       ['Orders created in period'],
       ['Order ID', 'Created', 'Customer', 'Phone', 'Type', 'Items', 'Hire start', 'Return due', 'Period count', 'Subtotal (INR)', 'Discount (INR)', 'Late return fees (INR)', 'Net total (INR)', 'Outstanding balance (INR)', 'Payment status', 'Order status', 'Returned items', 'Missing items', 'Return notes'],

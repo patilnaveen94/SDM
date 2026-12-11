@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { AdminIcon } from './AdminIcon';
 import { AdminPageHeading } from './AdminPageHeading';
+import { confirmAction } from './ui/feedback';
 
 const emptyForm: Omit<Partner, 'id'> = {
   name: '',
@@ -47,10 +48,8 @@ export const PartnersPage: React.FC = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('Remove this partner?')) {
-      deletePartner(id);
-      refresh();
-    }
+    void confirmAction({ title: 'Remove this partner?', message: 'The logo will no longer appear on the website.', confirmLabel: 'Remove', danger: true })
+      .then(accepted => { if (accepted) { deletePartner(id); refresh(); } });
   };
 
   const toggleActive = (p: Partner) => {

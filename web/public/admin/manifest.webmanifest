@@ -10,6 +10,12 @@
   "orientation": "any",
   "background_color": "#0b1220",
   "theme_color": "#0b1220",
+  "categories": ["business", "productivity"],
+  "shortcuts": [
+    { "name": "New order", "url": "/admin/orders?new=1", "icons": [{ "src": "/admin/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Daily tasks", "url": "/admin/daily-tasks", "icons": [{ "src": "/admin/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Payments", "url": "/admin/payments", "icons": [{ "src": "/admin/icon-192.png", "sizes": "192x192" }] }
+  ],
   "icons": [
     {
       "src": "/admin/icon-192.png",

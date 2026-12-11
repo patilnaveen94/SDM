@@ -11,7 +11,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <title>SDM Camera Rentals | Rajajinagar, Bengaluru</title>
     <script>
-      document.documentElement.dataset.theme = localStorage.getItem('sdm-theme') === 'dark' ? 'dark' : 'light';
+      const savedTheme = localStorage.getItem('sdm-theme');
+      document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light'
+        ? savedTheme
+        : location.pathname.startsWith('/admin') ? 'light' : 'dark';
     </script>
   </head>
   <body>

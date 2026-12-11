@@ -96,7 +96,9 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({ order, o
           ) : (
             <p id="record-payment-outcome" aria-live="polite" className="mt-2 text-xs text-gray-400">
               {willSettle
-                ? 'This payment will clear the balance and close the order.'
+                ? order.status === 'returned_pending_payment'
+                  ? 'This payment will clear the balance and close the order.'
+                  : 'This clears the balance. The order closes once the gear is back.'
                 : `Remaining after payment: ${formatCurrency(remainingBalance)}.`}
             </p>
           )}

@@ -1,129 +1,82 @@
-import React, { useRef } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { businessInfo } from '../assetsConfig';
 import { getMediaConfig } from '../store/mediaStore';
-import { usePublicMotion } from '../hooks/usePublicMotion';
+import { Icon, whatsappUrl } from '../site/ui';
+
+const words = ['Frame it.', 'Light it.', 'Shoot it.'];
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** A running camera timecode for the viewfinder. */
+const Timecode: React.FC = () => {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <span>{pad(Math.floor(seconds / 3600))}:{pad(Math.floor(seconds / 60) % 60)}:{pad(seconds % 60)}</span>;
+};
 
 export const Hero: React.FC = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
+  const reduce = useReducedMotion();
   const media = getMediaConfig();
-  const { isMobile, shouldReduceMotion, duration, revealDistance, staggerDelay, canHover, tapScale } = usePublicMotion();
-  const { scrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ['start start', 'end start'],
-  });
-
-  const scale = useTransform(scrollYProgress, [0, 1], [1, 1.2]);
-  const opacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
-  const textY = useTransform(scrollYProgress, [0, 1], [0, -150]);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
+  const y = useTransform(scrollYProgress, [0, 1], [0, 120]);
+  const fade = useTransform(scrollYProgress, [0, 0.8], [1, 0.1]);
 
   return (
-    <section
-      id="hero"
-      data-theme-contrast="true"
-      ref={containerRef}
-      className="relative min-h-[100svh] w-full overflow-hidden"
-    >
-      {/* Video Background with scroll zoom */}
-      <motion.div style={{ scale: isMobile || shouldReduceMotion ? 1 : scale }} className="absolute inset-0">
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          className={`h-[100svh] min-h-[620px] w-full ${media.heroVideoUrl ? 'object-cover' : 'bg-black object-contain'}`}
-          poster={media.heroFallbackImage}
-        >
-          <source src={media.heroVideoUrl} type="video/mp4" />
-        </video>
+    <section id="hero" ref={ref} className="sd-hero">
+      <motion.div className="sd-hero-media" style={{ y: reduce ? 0 : y }}>
+        {media.heroVideoUrl ? (
+          <video autoPlay loop muted playsInline preload="metadata" poster={media.heroFallbackImage}>
+            <source src={media.heroVideoUrl} type="video/mp4" />
+          </video>
+        ) : null}
+        {/* Sits behind the video, so it shows whenever the video cannot play. */}
+        <span style={{ backgroundImage: `url("${media.heroFallbackImage}")` }} />
       </motion.div>
+      <div className="sd-hero-shade" />
+      <div className="sd-leak sd-leak-a" />
+      <div className="sd-leak sd-leak-b" />
+      {!reduce && <div className="sd-flash" aria-hidden="true" />}
 
-      {/* Dark gradient overlay */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-obsidian" />
+      <div className="sd-viewfinder" aria-hidden="true">
+        <i /><i /><i /><i />
+        <p className="sd-hud sd-hud-top"><b />REC <Timecode /></p>
+        <p className="sd-hud sd-hud-bottom"><span>ISO 400</span><span>f/1.4</span><span>1/250</span><span>24 fps</span></p>
+      </div>
 
-      {/* Content */}
-      <motion.div
-        style={{ y: isMobile || shouldReduceMotion ? 0 : textY, opacity: isMobile || shouldReduceMotion ? 1 : opacity }}
-        className="relative z-10 flex min-h-[100svh] flex-col items-center justify-center px-5 pb-24 pt-28 text-center sm:px-8"
-      >
-        {/* Small badge */}
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 0.5 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration, delay: staggerDelay(0) }}
-          className="mb-6 rounded-full border border-gold/30 bg-black/30 px-4 py-2 backdrop-blur-sm sm:mb-8"
-        >
-          <span className="text-gold text-xs font-medium tracking-widest uppercase">
-            <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-gold align-middle" />
-            Premium visual production · Bengaluru
-          </span>
-        </motion.div>
-
-        <motion.h1
-          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance * 1.5 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration, delay: staggerDelay(1), ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-6xl text-[clamp(3.25rem,12vw,8.5rem)] font-heading font-bold leading-[0.94] tracking-tight"
-        >
-          <span className="block text-white">{businessInfo.name.split(' ')[0]}</span>
-          <span className="mt-1 block text-gold-gradient sm:mt-2">
-            {businessInfo.name.split(' ').slice(1).join(' ')}
-          </span>
-        </motion.h1>
-
-        <motion.p
-          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration, delay: staggerDelay(2), ease: [0.16, 1, 0.3, 1] }}
-          className="mt-5 max-w-2xl text-sm font-light leading-7 tracking-wide text-gray-200/80 sm:mt-7 sm:text-lg sm:leading-8"
-        >
-          {businessInfo.tagline}
+      <motion.div className="sd-hero-content sd-wrap" style={{ opacity: reduce ? 1 : fade }}>
+        <motion.p className="sd-chip" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+          <Icon name="pin" />Camera rentals &amp; production · Rajajinagar, Bengaluru
         </motion.p>
-
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: revealDistance }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration, delay: staggerDelay(3), ease: [0.16, 1, 0.3, 1] }}
-          className="mt-8 flex w-full max-w-md flex-col gap-3 sm:mt-10 sm:w-auto sm:max-w-none sm:flex-row sm:gap-4"
-        >
-          <motion.a
-            href="#booking"
-            className="group relative min-h-12 overflow-hidden rounded-full bg-gold px-8 py-3.5 text-center text-base font-bold text-obsidian sm:px-9 sm:py-4 sm:text-lg"
-            whileHover={canHover ? { scale: 1.03 } : undefined}
-            whileTap={shouldReduceMotion ? undefined : { scale: tapScale }}
-            transition={{ duration: 0.16 }}
-          >
-            <span className="relative z-10">Explore gear &amp; services <span aria-hidden="true">→</span></span>
-            <div className="absolute inset-0 origin-left scale-x-0 bg-gold-light transition-transform duration-500 sm:group-hover:scale-x-100" />
-          </motion.a>
-          <motion.a
-            href="#academy"
-            className="min-h-12 rounded-full border border-white/25 bg-black/15 px-8 py-3.5 text-center text-base font-semibold text-white backdrop-blur-sm transition-all duration-300 hover:border-gold hover:text-gold sm:px-9 sm:py-4 sm:text-lg"
-            whileHover={canHover ? { scale: 1.03 } : undefined}
-            whileTap={shouldReduceMotion ? undefined : { scale: tapScale }}
-            transition={{ duration: 0.16 }}
-          >
-            Join the Academy
-          </motion.a>
-        </motion.div>
-
-        {/* Scroll indicator */}
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration, delay: staggerDelay(5) }}
-          className="absolute bottom-6"
-        >
-          <motion.div
-            animate={shouldReduceMotion ? undefined : { y: [0, 4, 0] }}
-            transition={{ repeat: Infinity, duration: isMobile ? 2.4 : 2, ease: 'easeInOut' }}
-            className="flex flex-col items-center gap-2"
-          >
-            <a href="#about" className="text-[9px] font-medium uppercase tracking-[2px] text-gray-300/80 sm:text-[10px] sm:tracking-[3px]">
-              Scroll to explore
-            </a>
-            <span className="text-sm text-gold" aria-hidden="true">↓</span>
-          </motion.div>
+        <h1>
+          {words.map((word, index) => (
+            <motion.span
+              key={word}
+              initial={reduce ? false : { opacity: 0, filter: 'blur(18px)', y: 24 }}
+              animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+              transition={{ duration: 0.8, delay: 0.3 + index * 0.22, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {word}
+            </motion.span>
+          ))}
+        </h1>
+        <motion.p className="sd-hero-text" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }}>
+          <strong>{businessInfo.name}</strong> — cinema cameras, lenses, drones and lights on rent, with a crew that shoots weddings, brands and films.
+        </motion.p>
+        <motion.div className="sd-hero-actions" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.15 }}>
+          <button type="button" className="sd-btn sd-btn-primary sd-btn-lg" onClick={() => window.dispatchEvent(new CustomEvent('sdm:browse', { detail: { tab: 'rental' } }))}>
+            <Icon name="camera" />Rent gear
+          </button>
+          <button type="button" className="sd-btn sd-btn-glass sd-btn-lg" onClick={() => window.dispatchEvent(new CustomEvent('sdm:browse', { detail: { tab: 'events' } }))}>
+            <Icon name="calendar" />Book a shoot
+          </button>
+          <a className="sd-hero-chat" href={whatsappUrl('Hello SDM, I would like to know more about your services.')} target="_blank" rel="noopener noreferrer">
+            or chat with us on WhatsApp <Icon name="arrow" />
+          </a>
         </motion.div>
       </motion.div>
     </section>

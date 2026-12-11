@@ -32,6 +32,45 @@ const stateWriteQueues = new Map<string, Promise<void>>();
 let startupLegacyState: Record<string, unknown> | null = null;
 let backendInitialization: Promise<void> | null = null;
 
+export interface SyncStatus {
+  pending: number;
+  failed: boolean;
+  lastSyncedAt: number;
+}
+
+let syncStatus: SyncStatus = { pending: 0, failed: false, lastSyncedAt: 0 };
+let writeSequence = 0;
+
+export const getSyncStatus = (): SyncStatus => syncStatus;
+
+function updateSyncStatus(changes: Partial<SyncStatus>): void {
+  syncStatus = { ...syncStatus, ...changes };
+  window.dispatchEvent(new Event('sdm:sync'));
+}
+
+function trackWrite(save: Promise<void>): Promise<void> {
+  writeSequence += 1;
+  updateSyncStatus({ pending: syncStatus.pending + 1 });
+  return save.then(
+    () => updateSyncStatus({ pending: syncStatus.pending - 1, lastSyncedAt: Date.now() }),
+    error => {
+      updateSyncStatus({ pending: syncStatus.pending - 1, failed: true });
+      emitBackendError(error);
+    },
+  );
+}
+
+/** Pulls the latest records so changes made by other staff appear without a full reload. */
+export async function refreshFromServer(): Promise<boolean> {
+  if (!isSupabaseConfigured || !isAdminSessionActive() || syncStatus.pending > 0) return false;
+  const sequence = writeSequence;
+  const applied = await hydratePrivateState({}, () => sequence === writeSequence);
+  if (applied === null) return false;
+  updateSyncStatus({ failed: false, lastSyncedAt: Date.now() });
+  window.dispatchEvent(new Event('sdm:data-change'));
+  return true;
+}
+
 function emitBackendError(error: unknown): void {
   const message = error instanceof Error ? error.message : 'Unknown backend error';
   console.error('Supabase operation failed:', error);
@@ -58,7 +97,10 @@ function captureLegacyState(): Record<string, unknown> {
   return legacy;
 }
 
-async function hydratePrivateState(legacyState: Record<string, unknown>): Promise<boolean> {
+async function hydratePrivateState(
+  legacyState: Record<string, unknown>,
+  isStillCurrent: () => boolean = () => true,
+): Promise<boolean | null> {
   const client = getSupabaseClient();
   const [stateResult, quotesResult] = await Promise.all([
     client.from('sdm_app_state').select('key,data,revision'),
@@ -68,6 +110,10 @@ async function hydratePrivateState(legacyState: Record<string, unknown>): Promis
   if (stateError) throw stateError;
   const { data: quoteRows, error: quotesError } = quotesResult;
   if (quotesError) throw quotesError;
+
+  // A save that started while this request was in flight is newer than what came back.
+  if (!isStillCurrent()) return null;
+  syncStatus = { ...syncStatus, lastSyncedAt: Date.now() };
 
   const rows = stateRows || [];
   const requests = (quoteRows || []).map((row: { payload: unknown }) => row.payload);
@@ -245,7 +291,7 @@ export function persistBusinessCollection(key: string, data: unknown): void {
     if (error) throw error;
     revisions.set(key, Number(revision));
   });
-  const reportedSave = save.catch(emitBackendError);
+  const reportedSave = trackWrite(save);
   stateWriteQueues.set(queueKey, reportedSave);
 }
 
@@ -271,7 +317,7 @@ export function persistBusinessCollectionsBatch(entries: Array<{ key: string; da
       if (revision !== undefined) revisions.set(entry.key, Number(revision));
     }
   });
-  const reportedSave = save.catch(emitBackendError);
+  const reportedSave = trackWrite(save);
   stateWriteQueues.set(queueKey, reportedSave);
 }
 

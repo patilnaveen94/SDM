@@ -5,16 +5,18 @@ import { AdminLogin } from './admin/AdminLogin';
 import { AdminLayout } from './admin/AdminLayout';
 import { DashboardPage } from './admin/DashboardPage';
 import { DailyTasksPage } from './admin/DailyTasksPage';
-import { GearPage } from './admin/GearPage';
 import { InventoryPage } from './admin/InventoryPage';
 import { OrdersPage } from './admin/OrdersPage';
-import { ReportsPage } from './admin/ReportsPage';
 import { UpdatesPage } from './admin/UpdatesPage';
 import { MediaPage } from './admin/MediaPage';
 import { PartnersPage } from './admin/PartnersPage';
 import { TestimonialsPage } from './admin/TestimonialsPage';
 import { BillingSettingsPage } from './admin/BillingSettingsPage';
 
+const ReportsPage = lazy(() => import('./admin/ReportsPage').then(module => ({ default: module.ReportsPage })));
+const CustomersPage = lazy(() => import('./admin/CustomersPage').then(module => ({ default: module.CustomersPage })));
+const PaymentsPage = lazy(() => import('./admin/PaymentsPage').then(module => ({ default: module.PaymentsPage })));
+const GearPage = lazy(() => import('./admin/GearPage').then(module => ({ default: module.GearPage })));
 const CalendarPage = lazy(() => import('./admin/CalendarPage').then(module => ({ default: module.CalendarPage })));
 
 const AdminPwaSetup: React.FC = () => {
@@ -50,13 +52,13 @@ const AdminPwaSetup: React.FC = () => {
 
     const appleStatusBar = document.createElement('meta');
     appleStatusBar.name = 'apple-mobile-web-app-status-bar-style';
-    appleStatusBar.content = 'black-translucent';
+    appleStatusBar.content = 'default';
     appleStatusBar.dataset.adminPwa = 'true';
     document.head.appendChild(appleStatusBar);
 
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const previousThemeColor = themeColor?.content;
-    if (themeColor) themeColor.content = '#0b1220';
+    if (themeColor) themeColor.content = document.documentElement.dataset.theme === 'dark' ? '#151a23' : '#ffffff';
 
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     const previousViewport = viewport?.content;
@@ -99,14 +101,12 @@ const App: React.FC = () => {
         <Route element={<AdminLayout />}>
           <Route path="/admin/dashboard" element={<DashboardPage />} />
           <Route path="/admin/daily-tasks" element={<DailyTasksPage />} />
-          <Route path="/admin/calendar" element={(
-            <Suspense fallback={<div role="status" className="admin-record-card rounded-xl p-5 text-sm text-slate-600 dark:text-gray-400">Loading calendar...</div>}>
-              <CalendarPage />
-            </Suspense>
-          )} />
+          <Route path="/admin/calendar" element={<CalendarPage />} />
           <Route path="/admin/gear" element={<GearPage />} />
           <Route path="/admin/inventory" element={<InventoryPage />} />
           <Route path="/admin/orders" element={<OrdersPage />} />
+          <Route path="/admin/customers" element={<CustomersPage />} />
+          <Route path="/admin/payments" element={<PaymentsPage />} />
           <Route path="/admin/reports" element={<ReportsPage />} />
           <Route path="/admin/updates" element={<UpdatesPage />} />
           <Route path="/admin/media" element={<MediaPage />} />

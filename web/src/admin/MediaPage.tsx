@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getMediaConfig, updateMediaConfig, addPortfolioItem, deletePortfolioItem, MediaConfig } from '../store/mediaStore';
 import { normalizeDriveImageUrl, uploadPublicMediaImage } from '../store/mediaUpload';
 import { AdminPageHeading } from './AdminPageHeading';
+import { confirmAction } from './ui/feedback';
 
 export const MediaPage: React.FC = () => {
   const [config, setConfig] = useState(getMediaConfig());
@@ -54,7 +55,8 @@ export const MediaPage: React.FC = () => {
   };
 
   const handleDeletePortfolio = (id: string) => {
-    if (confirm('Delete this portfolio item?')) { deletePortfolioItem(id); refresh(); }
+    void confirmAction({ title: 'Delete this portfolio item?', message: 'It will be removed from the website.', confirmLabel: 'Delete', danger: true })
+      .then(accepted => { if (accepted) { deletePortfolioItem(id); refresh(); } });
   };
 
   const inputCls = "w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:border-gold focus:outline-none transition-colors";

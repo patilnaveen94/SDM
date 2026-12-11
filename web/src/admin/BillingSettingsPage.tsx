@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getBillingProfile, saveBillingProfile } from '../store/billingProfileStore';
 import { uploadPublicMediaImage } from '../store/mediaUpload';
 import { AdminPageHeading } from './AdminPageHeading';
+import { DataBackupCard } from './DataBackupCard';
 
 export const BillingSettingsPage: React.FC = () => {
   const [profile, setProfile] = useState(getBillingProfile);
@@ -48,7 +49,7 @@ export const BillingSettingsPage: React.FC = () => {
   return (
     <div>
       <AdminPageHeading
-        title="Billing Details"
+        title="Settings &amp; billing"
       />
 
       {saved && <p role="status" className="mb-4 rounded-xl border border-green-500/20 bg-green-500/10 px-4 py-3 text-sm text-green-300">{saved}</p>}
@@ -120,7 +121,7 @@ export const BillingSettingsPage: React.FC = () => {
           <img src={profile.invoiceLogoUrl} alt="Invoice logo preview" className="mt-4 h-20 w-28 rounded-lg border border-white/10 bg-white p-2 object-contain" />
         )}
 
-        <div className="mt-6 rounded-xl border border-amber-400/15 bg-amber-500/[0.04] p-3 text-xs leading-5 text-amber-100/80">
+        <div className="admin-note mt-6">
           GSTIN and business details are shown on the invoice only. GST amounts are not calculated or added to order totals.
         </div>
 
@@ -128,6 +129,7 @@ export const BillingSettingsPage: React.FC = () => {
           Save Billing Details
         </button>
       </form>
+      <DataBackupCard />
     </div>
   );
 };

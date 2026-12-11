@@ -1,48 +1,123 @@
-import React, { useState } from 'react';
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { isAdminLoggedIn, adminLogout } from '../store/dataStore';
+import React, { Suspense, useEffect, useState } from 'react';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  adminLogout,
+  getGearInventoryBreakdown,
+  getOrders,
+  getOverdueOrders,
+  getPendingDeliveryOrders,
+  getPendingPaymentOrders,
+  getQuoteRequests,
+  isAdminLoggedIn,
+  isOnlineInquiry,
+} from '../store/dataStore';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { hasLegacyStateBackup, importLegacyStateBackup } from '../store/backend';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { AdminInstallButton } from './AdminInstallButton';
-import { AdminIcon, AdminIconName } from './AdminIcon';
+import { AdminIcon } from './AdminIcon';
+import { AttentionBar } from './AttentionBar';
+import { getAttention } from './attention';
+import { adminNavGroups } from './adminNavigation';
+import { CommandPalette } from './CommandPalette';
+import { ErrorBoundary } from './ErrorBoundary';
+import { SyncStatusButton } from './SyncStatusButton';
+import { FeedbackHost } from './ui/feedback';
+import './admin.css';
 
-const navItems: { label: string; path: string; icon: AdminIconName }[] = [
-  { label: 'Dashboard', path: '/admin/dashboard', icon: 'dashboard' },
-  { label: 'Daily Tasks', path: '/admin/daily-tasks', icon: 'tasks' },
-  { label: 'Calendar', path: '/admin/calendar', icon: 'calendar' },
-  { label: 'Gear', path: '/admin/gear', icon: 'gear' },
-  { label: 'Inventory', path: '/admin/inventory', icon: 'inventory' },
-  { label: 'Orders', path: '/admin/orders', icon: 'orders' },
-  { label: 'Reports', path: '/admin/reports', icon: 'reports' },
-  { label: 'Updates', path: '/admin/updates', icon: 'updates' },
-  { label: 'Testimonials', path: '/admin/testimonials', icon: 'testimonials' },
-  { label: 'Media', path: '/admin/media', icon: 'media' },
-  { label: 'Partners', path: '/admin/partners', icon: 'partners' },
-  { label: 'Billing Details', path: '/admin/billing', icon: 'billing' },
-  { label: 'View Site', path: '/', icon: 'site' },
-];
+const COLLAPSE_KEY = 'sdm-admin-nav-collapsed';
 
-const mobileNavItems: { label: string; path: string; icon: AdminIconName }[] = [
-  { label: 'Home', path: '/admin/dashboard', icon: 'dashboard' },
-  { label: 'Tasks', path: '/admin/daily-tasks', icon: 'tasks' },
-  { label: 'Calendar', path: '/admin/calendar', icon: 'calendar' },
-  { label: 'Orders', path: '/admin/orders', icon: 'orders' },
-  { label: 'Inventory', path: '/admin/inventory', icon: 'inventory' },
-  { label: 'Gear', path: '/admin/gear', icon: 'gear' },
-];
+function getAlerts() {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const orderAlert = (label: string, count: number, orderFilter: string) => ({ label, count, path: '/admin/orders', state: { orderFilter } as unknown });
+  return [
+    orderAlert('Overdue returns', getOverdueOrders().length, 'overdue'),
+    orderAlert('Deliveries today', getPendingDeliveryOrders().filter(order => order.startDate === today).length, 'starting_today'),
+    orderAlert('Payments to collect', getPendingPaymentOrders().length, 'payments'),
+    {
+      label: 'Open online enquiries',
+      count: getQuoteRequests().filter(request => isOnlineInquiry(request) && !request.convertedOrderId && request.status !== 'closed').length,
+      path: '/admin/dashboard',
+      state: null,
+    },
+    {
+      label: 'Gear with no units available',
+      count: getGearInventoryBreakdown().filter(item => item.available === 0).length,
+      path: '/admin/inventory',
+      state: null,
+    },
+  ].filter(alert => alert.count > 0);
+}
 
 export const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === 'true');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [, setDataVersion] = useState(0);
   const [legacyBackupAvailable, setLegacyBackupAvailable] = useState(hasLegacyStateBackup());
   const [actionError, setActionError] = useState('');
-  useBodyScrollLock(sidebarOpen);
+  useBodyScrollLock(drawerOpen);
+
+  useEffect(() => {
+    const updateOnline = () => setOnline(navigator.onLine);
+    const refresh = () => setDataVersion(version => version + 1);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        // Searching can navigate away, so never open it over a dialog that may hold unsaved input.
+        const dialog = document.querySelector('[aria-modal="true"], .mobile-document-backdrop');
+        setPaletteOpen(open => !open && !dialog);
+      }
+      if (event.key === 'Escape') {
+        setDrawerOpen(false);
+        setAlertsOpen(false);
+      }
+    };
+    window.addEventListener('online', updateOnline);
+    window.addEventListener('offline', updateOnline);
+    window.addEventListener('sdm:data-change', refresh);
+    window.addEventListener('sdm:sync', refresh);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('online', updateOnline);
+      window.removeEventListener('offline', updateOnline);
+      window.removeEventListener('sdm:data-change', refresh);
+      window.removeEventListener('sdm:sync', refresh);
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+    setAlertsOpen(false);
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+
   if (!isAdminLoggedIn()) {
     return <Navigate to="/admin/login" replace />;
   }
 
+  const alerts = getAlerts();
+  const alertTotal = alerts.reduce((sum, alert) => sum + alert.count, 0);
+  const attention = getAttention(getOrders());
+  const todayCount = attention.count.handover + attention.count.dueToday + attention.count.overdue;
+  const navBadges: Record<string, { count: number; tone: string; label: string }> = {
+    '/admin/daily-tasks': { count: todayCount, tone: 'primary', label: 'to do today' },
+    '/admin/orders': { count: attention.count.overdue + attention.count.partial + attention.count.missing, tone: 'danger', label: 'overdue, missing or part returned' },
+    '/admin/payments': { count: attention.count.payment, tone: 'violet', label: 'payments pending' },
+  };
+
+  const toggleCollapsed = () => {
+    localStorage.setItem(COLLAPSE_KEY, String(!collapsed));
+    setCollapsed(!collapsed);
+  };
   const handleLogout = async () => {
     try {
       await adminLogout();
@@ -61,117 +136,152 @@ export const AdminLayout: React.FC = () => {
       setActionError(error instanceof Error ? error.message : 'Unable to import the browser backup.');
     }
   };
-  const SidebarContent = () => (
-    <>
-      <div className="admin-brand p-5">
-        <div className="flex items-center gap-3">
-          <span className="admin-brand-mark grid h-10 w-10 place-items-center rounded-xl text-lg font-bold">S</span>
-          <div>
-            <h1 className="text-lg font-heading font-bold text-gold">SDM Admin</h1>
-            <p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-gray-500">Management workspace</p>
-          </div>
-        </div>
-      </div>
-      {legacyBackupAvailable && (
-        <div className="mx-3 mt-3 rounded-xl border border-amber-400/20 bg-amber-500/5 p-3">
-          <p className="text-xs font-semibold text-amber-200">Browser data backup found</p>
-          <p className="mt-1 text-[10px] leading-relaxed text-gray-400">The Supabase database is empty. Import the old records from this device before continuing.</p>
-          <button onClick={handleLegacyImport} className="mt-2 w-full rounded-lg border border-amber-400/20 px-3 py-2 text-xs font-medium text-amber-100 hover:bg-amber-500/10">
-            Import browser data
-          </button>
-        </div>
-      )}
-      <nav aria-label="Admin sections" className="flex-1 space-y-1 overflow-y-auto p-3">
-        {navItems.map(item => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            onClick={() => setSidebarOpen(false)}
-            className={({ isActive }) =>
-              `admin-nav-link flex items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-medium transition-all duration-300 ${
-              isActive && item.path !== '/' ? 'admin-nav-active text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`
-            }
-          >
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-cyan-200">
-              <AdminIcon name={item.icon} className="h-[18px] w-[18px]" />
-            </span>
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="admin-sidebar-footer p-3">
-        <div className="mb-3 flex justify-center">
-          <ThemeToggle />
-        </div>
-        <button onClick={handleLogout} className="w-full rounded-xl border border-white/5 px-4 py-2.5 text-sm text-gray-400 transition-all hover:border-rose-400/20 hover:bg-rose-500/5 hover:text-red-400">
-          Sign Out
-        </button>
-      </div>
-    </>
-  );
 
   return (
-    <div className="admin-shell min-h-screen bg-obsidian">
-      {/* Mobile header */}
-      <div className="admin-mobile-bar lg:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between border-b border-white/5 px-4 py-3">
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          aria-label={sidebarOpen ? 'Close admin navigation' : 'Open admin navigation'}
-          aria-controls="admin-navigation"
-          aria-expanded={sidebarOpen}
-          className="p-2 rounded-lg hover:bg-white/5"
-        >
-          <div className="w-5 h-4 flex flex-col justify-between">
-            <span className={`theme-menu-line h-px w-full bg-white transition-all ${sidebarOpen ? 'rotate-45 translate-y-1.5' : ''}`} />
-            <span className={`theme-menu-line h-px w-full bg-white transition-all ${sidebarOpen ? 'opacity-0' : ''}`} />
-            <span className={`theme-menu-line h-px w-full bg-white transition-all ${sidebarOpen ? '-rotate-45 -translate-y-1.5' : ''}`} />
+    <div className="admin-shell" data-collapsed={collapsed}>
+      <aside id="admin-navigation" className="admin-sidebar" data-open={drawerOpen}>
+        <div className="admin-brand">
+          <span className="admin-brand-mark">S</span>
+          <div className="admin-brand-text">
+            <p className="admin-brand-name">SDM Admin</p>
+            <p className="admin-brand-sub">Rentals &amp; billing</p>
           </div>
-        </button>
-        <span className="text-sm font-heading font-bold text-gold">
-          SDM Admin
-        </span>
-        <button onClick={handleLogout} className="text-xs text-gray-400">Logout</button>
-      </div>
-
-      {/* Mobile sidebar overlay */}
-      {sidebarOpen && (
-        <div className="lg:hidden fixed inset-0 z-30 bg-obsidian/80 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-      )}
-
-      {/* Sidebar */}
-      <aside id="admin-navigation" className={`admin-sidebar fixed top-0 left-0 h-full w-64 border-r border-white/5 flex flex-col z-40 transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
-        <SidebarContent />
+        </div>
+        <nav aria-label="Admin sections" className="admin-nav">
+          {adminNavGroups.map(group => (
+            <div key={group.title}>
+              <p className="admin-nav-group">{group.title}</p>
+              {group.items.map(item => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  end={item.path === '/'}
+                  title={collapsed ? item.label : undefined}
+                  aria-label={item.label}
+                  onClick={() => setDrawerOpen(false)}
+                  className={({ isActive }) => `admin-nav-link${isActive && item.path !== '/' ? ' admin-nav-active' : ''}`}
+                >
+                  <AdminIcon name={item.icon} className="h-[18px] w-[18px]" />
+                  <span className="admin-nav-label">{item.label}</span>
+                  {navBadges[item.path]?.count > 0 && (
+                    <span className="admin-nav-count" data-badge={navBadges[item.path].tone} title={`${navBadges[item.path].count} ${navBadges[item.path].label}`}>{navBadges[item.path].count}</span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+          {legacyBackupAvailable && (
+            <div className="admin-nav-label mt-4 rounded-xl border border-amber-400/20 bg-amber-500/5 p-3">
+              <p className="text-xs font-semibold text-amber-300">Browser data backup found</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-gray-400">The Supabase database is empty. Import the old records from this device before continuing.</p>
+              <button type="button" onClick={handleLegacyImport} className="admin-button mt-2 w-full">Import browser data</button>
+            </div>
+          )}
+        </nav>
+        <div className="admin-sidebar-footer">
+          <button type="button" onClick={toggleCollapsed} aria-pressed={collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="admin-nav-link !hidden w-full lg:!flex">
+            <AdminIcon name="collapse" className="h-[18px] w-[18px]" />
+            <span className="admin-nav-label">Collapse</span>
+          </button>
+          <button type="button" onClick={handleLogout} aria-label="Sign out" className="admin-nav-link w-full">
+            <AdminIcon name="logout" className="h-[18px] w-[18px]" />
+            <span className="admin-nav-label">Sign out</span>
+          </button>
+        </div>
       </aside>
 
-      {/* Main content */}
-      <main className="admin-content min-h-screen px-4 pb-24 pt-16 sm:p-6 sm:pb-24 lg:ml-64 lg:p-8">
+      {drawerOpen && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setDrawerOpen(false)} />}
+
+      <header className="admin-topbar">
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open navigation"
+          aria-controls="admin-navigation"
+          aria-expanded={drawerOpen}
+          className="admin-icon-button lg:!hidden"
+        >
+          <AdminIcon name="menu" />
+        </button>
+        <button type="button" onClick={() => setPaletteOpen(true)} className="admin-search-trigger">
+          <AdminIcon name="search" className="h-4 w-4" />
+          <span>Search…</span>
+          <kbd className="admin-kbd">Ctrl K</kbd>
+        </button>
+        <div className="ml-auto flex items-center gap-1">
+          <Link to="/admin/orders" state={{ newOrder: true }} className="admin-button admin-button-primary !hidden lg:!inline-flex">
+            <AdminIcon name="plus" className="h-4 w-4" /> New order
+          </Link>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setAlertsOpen(open => !open)}
+              aria-label={`Alerts: ${alertTotal}`}
+              aria-expanded={alertsOpen}
+              className="admin-icon-button"
+            >
+              <AdminIcon name="bell" />
+              {alertTotal > 0 && <span className="admin-dot">{alertTotal > 99 ? '99+' : alertTotal}</span>}
+            </button>
+            {alertsOpen && (
+              <>
+                <div className="fixed inset-0" onClick={() => setAlertsOpen(false)} />
+                <div className="admin-popover">
+                  {alerts.length === 0 && <p className="admin-popover-item">You're all caught up.</p>}
+                  {alerts.map(alert => (
+                    <Link key={alert.label} to={alert.path} state={alert.state} onClick={() => setAlertsOpen(false)} className="admin-popover-item">
+                      <span>{alert.label}</span>
+                      <span className="admin-nav-count">{alert.count}</span>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+          <SyncStatusButton />
+          <ThemeToggle compact />
+        </div>
+      </header>
+
+      <main className="admin-content">
+        {!online && (
+          <p role="status" className="admin-offline-banner">
+            You're offline. Changes made now will not be saved to the server — reconnect before editing.
+          </p>
+        )}
         {actionError && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">{actionError}</p>}
         <AdminInstallButton />
+        <AttentionBar hidden={['/admin/dashboard', '/admin/daily-tasks', '/admin/orders'].includes(location.pathname)} />
         <div key={location.pathname} className="admin-page-transition">
-          <Outlet />
+          <ErrorBoundary>
+            <Suspense fallback={<p role="status" className="admin-empty">Loading…</p>}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </main>
 
-      <nav aria-label="Quick admin navigation" className="admin-bottom-nav fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-white/10 bg-slate-950/95 backdrop-blur-xl lg:hidden">
-        {mobileNavItems.map(item => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            end
-            className={({ isActive }) => `group flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition ${isActive ? 'text-cyan-200' : 'text-gray-400'}`}
-          >
-            {({ isActive }) => (
-              <>
-                <span className={`grid h-8 w-8 place-items-center rounded-xl transition duration-200 group-active:scale-90 ${isActive ? 'bg-cyan-300/10 text-cyan-200' : 'text-gray-400'}`}>
-                  <AdminIcon name={item.icon} className="h-[18px] w-[18px]" />
-                </span>
-                <span>{item.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+      <nav aria-label="Quick admin navigation" className="admin-bottom-nav">
+        <NavLink to="/admin/dashboard" className="admin-bottom-link">
+          <AdminIcon name="dashboard" /> Home
+        </NavLink>
+        <NavLink to="/admin/orders" className="admin-bottom-link">
+          <AdminIcon name="orders" /> Orders
+        </NavLink>
+        <Link to="/admin/orders" state={{ newOrder: true }} aria-label="New order" className="admin-bottom-link admin-bottom-create">
+          <span><AdminIcon name="plus" /></span>
+        </Link>
+        <NavLink to="/admin/daily-tasks" className="admin-bottom-link">
+          <AdminIcon name="tasks" /> Today
+          {todayCount > 0 && <span className="admin-dot">{todayCount}</span>}
+        </NavLink>
+        <button type="button" onClick={() => setDrawerOpen(true)} aria-controls="admin-navigation" aria-expanded={drawerOpen} className="admin-bottom-link">
+          <AdminIcon name="menu" /> More
+        </button>
       </nav>
+
+      <FeedbackHost />
+      {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 };

@@ -15,9 +15,29 @@ export type AdminIconName =
   | 'plus'
   | 'download'
   | 'calendar'
-  | 'tasks';
+  | 'tasks'
+  | 'search'
+  | 'bell'
+  | 'menu'
+  | 'close'
+  | 'collapse'
+  | 'logout'
+  | 'customers'
+  | 'payments'
+  | 'phone'
+  | 'chat';
 
 const iconShapes: Record<AdminIconName, React.ReactNode> = {
+  phone: <path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" />,
+  chat: <><path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z" /><path d="M9 10.5h6M9 13.5h4" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m21 21-4.5-4.5" /></>,
+  bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8" /><path d="M10 21h4" /></>,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  collapse: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M16 10l-2 2 2 2" /></>,
+  logout: <><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5" /><path d="m15 8 4 4-4 4M19 12H9" /></>,
+  customers: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2.5" /><path d="M5.5 16a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3" /></>,
+  payments: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></>,
   dashboard: (
     <>
       <rect x="3" y="3" width="8" height="8" rx="2" />

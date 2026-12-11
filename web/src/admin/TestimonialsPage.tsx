@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { deleteTestimonial, getAdminTestimonials, setTestimonialApproval, Testimonial } from '../store/testimonialStore';
 import { AdminPageHeading } from './AdminPageHeading';
+import { confirmAction } from './ui/feedback';
 
 export const TestimonialsPage: React.FC = () => {
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
@@ -36,7 +37,7 @@ export const TestimonialsPage: React.FC = () => {
   };
 
   const handleDelete = async (testimonial: Testimonial) => {
-    if (!window.confirm(`Permanently delete ${testimonial.customerName}'s testimony and photo?`)) return;
+    if (!await confirmAction({ title: 'Delete this testimonial?', message: `${testimonial.customerName}'s testimony and photo will be permanently deleted.`, confirmLabel: 'Delete', danger: true })) return;
     setBusyId(testimonial.id);
     setError('');
     try {

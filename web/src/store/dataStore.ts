@@ -40,7 +40,10 @@ export interface GearInventoryBreakdown {
   gear: GearItem;
   available: number;
   out: number;
+  /** Reserved for a pick-up that is due today and not handed over yet. */
   blocked: number;
+  /** Booked for a later day. These are still free until then. */
+  upcoming: number;
   missing: number;
 }
 
@@ -149,6 +152,8 @@ export interface CustomerProfile {
   documents?: CustomerDocument[];
   aadhaar?: string;
   pan?: string;
+  /** Internal staff notes; never shown to the customer. */
+  notes?: string;
   lastUpdated: string;
 }
 
@@ -253,6 +258,8 @@ function setItem<T>(key: string, data: T[]): void {
   } else {
     persistBusinessCollection(key, data);
   }
+  // Deferred because some reads migrate data while a component is rendering.
+  queueMicrotask(() => window.dispatchEvent(new Event('sdm:data-change')));
 }
 
 function withBusinessStateBatch<T>(operation: () => T): T {
@@ -371,43 +378,147 @@ export function getAvailableGear(): GearItem[] {
   return getGearInventory().filter(g => g.publiclyVisible !== false && g.available && (g.totalStock - g.currentlyRented) > 0);
 }
 
+// ─── Date-based availability ─────────────────────────────────────────────────
+
+/** Warn when a unit has this long, or less, between coming back and going out again. */
+export const TURNAROUND_HOURS = 12;
+
+export interface BookingPeriod {
+  startDate: string;
+  startTime?: string;
+  endDate: string;
+  endTime?: string;
+}
+
+export interface GearBooking {
+  order: Order;
+  quantity: number;
+  start: number;
+  end: number;
+  /** Past its return time and still not back. */
+  overdue: boolean;
+  missing: boolean;
+}
+
+export interface GearCheck {
+  /** Units that can be booked for the whole period. */
+  free: number;
+  total: number;
+  /** Bookings that overlap the period. */
+  clashes: GearBooking[];
+  /** Late units that are not counted against the period but have not come back. */
+  overdue: GearBooking[];
+  /** Bookings that end shortly before the period or begin shortly after it. */
+  turnarounds: Array<GearBooking & { kind: 'before' | 'after'; gapHours: number }>;
+}
+
+function isHandedOver(order: Order, now: Date): boolean {
+  return order.deliveryStatus === 'delivered'
+    || (order.deliveryStatus !== 'pending' && !isFutureOrderStart(order, now));
+}
+
+function unitsOf(items: OrderItem[] | undefined, gearId: string): number {
+  return (items || []).filter(item => item.gearId === gearId).reduce((sum, item) => sum + item.quantity, 0);
+}
+
+/** What the order book says about one piece of gear. */
+function getGearUsage(gear: GearItem, rentals: Order[], now: Date) {
+  const bookings: GearBooking[] = [];
+  let committed = 0;
+  let writtenOff = 0;
+  for (const order of rentals) {
+    if (order.status === 'returned_pending_payment' || order.status === 'settled') {
+      writtenOff += unitsOf(order.missingItems, gear.id);
+      continue;
+    }
+    const outstanding = unitsOf(getOutstandingOrderItems(order), gear.id);
+    if (!outstanding) continue;
+    committed += outstanding;
+    const handedOver = isHandedOver(order, now);
+    const start = new Date(`${order.startDate}T${order.startTime || '00:00'}`).getTime();
+    const deadline = getOrderReturnDeadline(order).getTime();
+    const lost = Math.min(outstanding, unitsOf(order.missingItems, gear.id));
+    if (lost) bookings.push({ order, quantity: lost, start, end: Infinity, overdue: false, missing: true });
+    // A booking that was never collected stops holding stock once its dates have passed.
+    if (outstanding > lost && (handedOver || deadline >= now.getTime())) {
+      const overdue = handedOver && deadline < now.getTime();
+      // A late unit is still out right now, so it also blocks an immediate pick-up.
+      bookings.push({ order, quantity: outstanding - lost, start, end: overdue ? now.getTime() + 60000 : deadline, overdue, missing: false });
+    }
+  }
+  // Units marked as rented on the gear record that no open order accounts for.
+  const held = Math.max(0, gear.currentlyRented - committed - writtenOff);
+  return { bookings, committed, writtenOff, held };
+}
+
+/** Availability of any gear for any period. Pass the order being edited so it does not clash with itself. */
+export function createAvailabilityChecker(excludeOrderId?: string, now = new Date()) {
+  const rentals = getOrders().filter(order => order.type === 'rental');
+  const inventory = new Map(getGearInventory().map(gear => [gear.id, gear]));
+
+  return (gearId: string, period: BookingPeriod | null): GearCheck => {
+    const gear = inventory.get(gearId);
+    if (!gear) return { free: 0, total: 0, clashes: [], overdue: [], turnarounds: [] };
+    const usage = getGearUsage(gear, rentals, now);
+    const usable = Math.max(0, gear.totalStock - usage.held - usage.writtenOff);
+    if (!period) return { free: usable, total: gear.totalStock, clashes: [], overdue: [], turnarounds: [] };
+
+    const start = new Date(`${period.startDate}T${period.startTime || '00:00'}`).getTime();
+    const end = getOrderReturnDeadline(period).getTime();
+    const others = usage.bookings.filter(booking => booking.order.id !== excludeOrderId);
+    const clashes = others.filter(booking => booking.start < end && booking.end > start);
+    // The busiest moment of the period is at its start or when another booking begins.
+    const moments = [start, ...clashes.map(booking => booking.start).filter(value => value > start)];
+    const peak = Math.max(0, ...moments.map(moment => clashes
+      .filter(booking => booking.start <= moment && booking.end > moment)
+      .reduce((sum, booking) => sum + booking.quantity, 0)));
+    const limit = TURNAROUND_HOURS * 3600000;
+    const turnarounds: GearCheck['turnarounds'] = [];
+    for (const booking of others) {
+      if (booking.missing || booking.overdue) continue;
+      if (booking.end <= start && start - booking.end <= limit) {
+        turnarounds.push({ ...booking, kind: 'before', gapHours: (start - booking.end) / 3600000 });
+      } else if (booking.start >= end && booking.start - end <= limit) {
+        turnarounds.push({ ...booking, kind: 'after', gapHours: (booking.start - end) / 3600000 });
+      }
+    }
+    return {
+      free: Math.max(0, usable - peak),
+      total: gear.totalStock,
+      clashes,
+      overdue: others.filter(booking => booking.overdue && !clashes.includes(booking)),
+      turnarounds,
+    };
+  };
+}
+
 export function getGearInventoryBreakdown(): GearInventoryBreakdown[] {
+  const now = new Date();
+  const today = getOrderPaymentDateKey(now.toISOString());
   const rentals = getOrders().filter(order => order.type === 'rental');
 
   return getGearInventory().map(gear => {
-    let out = 0;
+    const usage = getGearUsage(gear, rentals, now);
+    let out = usage.held;
     let blocked = 0;
+    let upcoming = 0;
     let missing = 0;
-    let closedMissing = 0;
 
     rentals.forEach(order => {
-      if (order.status === 'returned_pending_payment' || order.status === 'settled') {
-        const closedOrderMissing = order.missingItems
-          ?.filter(item => item.gearId === gear.id)
-          .reduce((sum, item) => sum + item.quantity, 0) || 0;
-        missing += closedOrderMissing;
-        closedMissing += closedOrderMissing;
-        return;
-      }
-      if (order.status !== 'active' && order.status !== 'partially_returned') return;
-      const quantity = order.items
-        .filter(item => item.gearId === gear.id)
-        .reduce((sum, item) => sum + item.quantity - (order.returnedItems?.[item.gearId] || 0), 0);
-      missing += order.missingItems
-        ?.filter(item => item.gearId === gear.id)
-        .reduce((sum, item) => sum + item.quantity, 0) || 0;
-      if (order.deliveryStatus === 'pending' || (order.deliveryStatus !== 'delivered' && isFutureOrderStart(order))) {
-        blocked += quantity;
-      } else {
-        out += quantity;
-      }
+      missing += unitsOf(order.missingItems, gear.id);
+      if (order.status === 'returned_pending_payment' || order.status === 'settled') return;
+      const quantity = unitsOf(getOutstandingOrderItems(order), gear.id);
+      if (isHandedOver(order, now)) out += quantity;
+      else if (order.startDate > today) upcoming += quantity;
+      else if (getOrderReturnDeadline(order).getTime() >= now.getTime()) blocked += quantity;
     });
 
     return {
       gear,
-      available: Math.max(0, gear.totalStock - out - blocked - closedMissing),
+      available: Math.max(0, gear.totalStock - out - blocked - usage.writtenOff),
       out,
       blocked,
+      upcoming,
       missing,
     };
   });
@@ -445,9 +556,6 @@ function rentOutItems(items: OrderItem[]): void {
     const idx = all.findIndex(g => g.id === orderItem.gearId);
     if (idx !== -1) {
       all[idx].currentlyRented += orderItem.quantity;
-      if (all[idx].currentlyRented >= all[idx].totalStock) {
-        all[idx].available = false;
-      }
     }
   });
   setItem(KEYS.GEAR, all);
@@ -594,7 +702,7 @@ export function getOverdueOrders(): Order[] {
 }
 
 export function getPendingPaymentOrders(): Order[] {
-  return getOrders().filter(o => o.status === 'returned_pending_payment');
+  return getOrders().filter(o => o.status === 'returned_pending_payment' && getOrderBalance(o) > 0);
 }
 
 export function getPartiallyReturnedOrders(): Order[] {
@@ -751,12 +859,14 @@ export function updateOrder(orderId: string, updates: OrderEditInput): Order | n
         }
         requestedQuantities.set(item.gearId, (requestedQuantities.get(item.gearId) || 0) + item.quantity);
       }
-      const gearById = new Map(getGearInventory().map(item => [item.id, item]));
+      const check = createAvailabilityChecker(current.id);
+      const sameDates = current.type === 'rental'
+        && current.startDate === updates.startDate && current.startTime === updates.startTime
+        && current.endDate === updates.endDate && current.endTime === updates.endTime;
       for (const [gearId, quantity] of requestedQuantities) {
-        const gear = gearById.get(gearId);
-        if (!gear) return null;
-        const rentedByOtherOrders = Math.max(0, gear.currentlyRented - (currentQuantities.get(gearId) || 0));
-        if (quantity > gear.totalStock - rentedByOtherOrders) return null;
+        // Keeping what the order already holds never needs a new check.
+        if (sameDates && quantity <= (currentQuantities.get(gearId) || 0)) continue;
+        if (quantity > check(gearId, updates).free) return null;
       }
     }
 
@@ -906,6 +1016,11 @@ export function markItemsPartiallyReturned(
     }
     order.notes = [order.notes, `Return update: ${note.trim()}`].filter(Boolean).join('\n');
     order.status = outstanding ? 'partially_returned' : 'returned_pending_payment';
+    // Paid in advance: there is nothing left to collect, so the order is complete.
+    if (!outstanding && getOrderBalance(order) <= 0) {
+      order.status = 'settled';
+      order.settledAt = new Date().toISOString();
+    }
     if (recordMissingItems && outstanding) {
       order.missingItems = outstandingItems;
       order.missingNote = note.trim();
@@ -930,7 +1045,7 @@ export function markItemsPartiallyReturned(
   });
 }
 
-/** Record a payment against an order returned to the customer. */
+/** Record a payment at any point before an order is completed: advance, part payment or final balance. */
 export function recordOrderPayment(orderId: string, amount: number): Order | null {
   const all = getOrders();
   const idx = all.findIndex(o => o.id === orderId);
@@ -939,7 +1054,7 @@ export function recordOrderPayment(orderId: string, amount: number): Order | nul
   const balance = getOrderBalance(order);
   const paymentAmount = Math.round(amount * 100) / 100;
   if (
-    order.status !== 'returned_pending_payment'
+    order.status === 'settled'
     || !Number.isFinite(amount)
     || paymentAmount <= 0
     || paymentAmount > balance + 0.005
@@ -957,7 +1072,8 @@ export function recordOrderPayment(orderId: string, amount: number): Order | nul
     ...getOrderPayments(order),
     { amount: recordedAmount, paidAt },
   ];
-  if (isSettled) {
+  // Clearing the balance only completes the order once the gear is back.
+  if (isSettled && order.status === 'returned_pending_payment') {
     order.status = 'settled';
     order.settledAt = paidAt;
   }
