@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { categoryInfo } from '../admin/gearMeta';
 import { GearImageGallery } from '../components/GearImageGallery';
+import { fetchPublicAvailability, fetchPublicCalendar } from '../store/backend';
+import { dayRange, describeStock, nextFreeWindow, StockCalendar, StockStatus } from '../store/publicStock';
 import { calculateDays, GearItem, getGearInventory, submitPublicQuoteRequest } from '../store/dataStore';
 import { callUrl, Field, Icon, Reveal, Sheet, whatsappUrl } from './ui';
 
@@ -23,6 +25,14 @@ const todayKey = () => {
 
 const emptyForm = { name: '', phone: '', email: '', startDate: '', endDate: '', message: '' };
 
+const Stepper: React.FC<{ name: string; value: number; max: number; onChange: (value: number) => void }> = ({ name, value, max, onChange }) => (
+  <span className="sd-stepper">
+    <button type="button" onClick={() => onChange(value - 1)} disabled={value <= 0} aria-label={`Remove one ${name}`}>−</button>
+    <b aria-live="polite">{value}</b>
+    <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`Add one ${name}`}>+</button>
+  </span>
+);
+
 export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
   const [category, setCategory] = useState('all');
   const [tier, setTier] = useState<Tier>('all');
@@ -38,6 +48,29 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [failure, setFailure] = useState('');
+  const [wanted, setWanted] = useState(1);
+  const [stock, setStock] = useState<{ key: string; free: Record<string, number> | null } | null>(null);
+
+  const [calendar, setCalendar] = useState<StockCalendar | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [find, setFind] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    fetchPublicCalendar().then(result => { if (current) setCalendar(result); });
+    return () => { current = false; };
+  }, [cartOpen]);
+
+  const period = form.startDate && form.endDate && form.startDate >= todayKey() && form.endDate >= form.startDate
+    ? `${form.startDate}|${form.endDate}` : '';
+
+  useEffect(() => {
+    if (!period) return;
+    let current = true;
+    const [start, end] = period.split('|');
+    fetchPublicAvailability(start, end).then(free => { if (current) setStock({ key: period, free }); });
+    return () => { current = false; };
+  }, [period, cartOpen]);
 
   const gear = getGearInventory().filter(item => item.publiclyVisible !== false);
   const categories = Array.from(new Set(gear.map(item => item.category)));
@@ -54,15 +87,51 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
   const days = form.startDate && form.endDate && form.endDate >= form.startDate ? calculateDays(form.startDate, form.endDate) : 0;
   const detail = gear.find(item => item.id === detailId);
 
+  // Counts for the chosen dates, once the server has answered for exactly those dates.
+  const answered = Boolean(period) && stock?.key === period;
+  const free = answered ? stock!.free : null;
+  const checking = Boolean(period) && !answered;
+  const limitFor = (item: GearItem) => !item.available ? 0 : free ? Math.min(free[item.id] ?? 0, item.totalStock) : item.totalStock;
+  const short = lines.filter(line => line.quantity > limitFor(line.item));
+  const range = period ? dayRange(form.startDate, form.endDate) : '';
+
+  /** What to tell the visitor about one item, for their dates if chosen and for today if not. */
+  const statusOf = (item: GearItem): StockStatus => {
+    if (!item.available) return { state: 'off', short: stateText.off, long: 'This item is not on rent at the moment.' };
+    if (free) {
+      const count = limitFor(item);
+      if (count > 0) return { state: 'free', short: `${count} available`, long: `${count} available on ${range}.` };
+      return { state: 'off', short: 'Booked on your dates', long: `Not available on ${range}.` };
+    }
+    return (calendar && describeStock(calendar, item.id))
+      || { state: stateOf(item), short: stateText[stateOf(item)], long: stateOf(item) === 'busy' ? 'Out right now. Send your dates and we will confirm.' : 'Available now.' };
+  };
+  const shortText = (item: GearItem) => limitFor(item) === 0
+    ? `${item.name} is not available on ${range}.`
+    : `Only ${limitFor(item)} of ${item.name} ${limitFor(item) === 1 ? 'is' : 'are'} available on ${range}.`;
+  // Earliest dates of the same length when the whole kit is free together.
+  const suggestion = calendar && period && short.length
+    ? nextFreeWindow(calendar, lines.map(line => ({ gearId: line.item.id, quantity: line.quantity })), Math.round((Date.parse(form.endDate) - Date.parse(form.startDate)) / 86400000) + 1, form.startDate) : null;
+  const findTerm = find.trim().toLowerCase();
+  const others = gear
+    .filter(item => !cart[item.id] && item.available && `${item.name} ${item.brand} ${item.category}`.toLowerCase().includes(findTerm))
+    .sort((a, b) => Number(limitFor(b) > 0) - Number(limitFor(a) > 0));
+
   const setQuantity = (item: GearItem, quantity: number) => setCart(current => {
     const next = { ...current };
-    if (quantity < 1) delete next[item.id];
-    else next[item.id] = Math.min(quantity, Math.max(1, item.totalStock));
+    // Lowering is always allowed, even when the kit holds more than is free.
+    const value = quantity > (current[item.id] || 0) ? Math.min(quantity, limitFor(item)) : quantity;
+    if (value < 1) delete next[item.id];
+    else next[item.id] = value;
     return next;
   });
-  const toggle = (item: GearItem) => setQuantity(item, cart[item.id] ? 0 : 1);
-  const showDetail = (item: GearItem) => { setImageIndex(0); setDetailId(item.id); };
-  const closeCart = () => { setCartOpen(false); setSent(false); setFailure(''); };
+  /** Removing something from the kit opens the list, so a replacement is one tap away. */
+  const changeInKit = (item: GearItem, quantity: number) => {
+    setQuantity(item, quantity);
+    if (quantity < 1) setAdding(true);
+  };
+  const showDetail = (item: GearItem) => { setImageIndex(0); setWanted(cart[item.id] || 1); setDetailId(item.id); };
+  const closeCart = () => { setCartOpen(false); setSent(false); setFailure(''); setAdding(false); setFind(''); };
 
   // A field's error disappears as soon as the visitor edits it.
   const edit = (change: Partial<typeof emptyForm>) => {
@@ -87,6 +156,16 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
     setSending(true);
     setFailure('');
     try {
+      // Someone else may have booked since the page loaded, so ask again before sending.
+      const latest = await fetchPublicAvailability(form.startDate, form.endDate);
+      if (latest) {
+        setStock({ key: period, free: latest });
+        const missing = lines.filter(line => line.quantity > Math.min(latest[line.item.id] ?? 0, line.item.totalStock));
+        if (missing.length) {
+          setFailure('Some items are no longer available in that quantity. Please adjust your kit or change the dates.');
+          return;
+        }
+      }
       await submitPublicQuoteRequest({
         requestType: 'rental',
         customerName: form.name.trim(),
@@ -103,26 +182,21 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
       setCart({});
       setForm(emptyForm);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'Your request could not be sent. Please try again or call us.');
+      // Supabase errors are plain objects with a message.
+      setFailure((error as { message?: string } | null)?.message || 'Your request could not be sent. Please try again or call us.');
     } finally {
       setSending(false);
     }
   };
 
-  const addButton = (item: GearItem) => (
-    <button
-      type="button"
-      className="sd-add"
-      data-added={Boolean(cart[item.id])}
-      disabled={stateOf(item) === 'off' && !cart[item.id]}
-      onClick={() => toggle(item)}
-      aria-pressed={Boolean(cart[item.id])}
-      aria-label={`${cart[item.id] ? 'Remove' : 'Add'} ${item.name}`}
-    >
-      <Icon name={cart[item.id] ? 'check' : 'plus'} />
-      <span>{cart[item.id] ? 'Added' : 'Add'}</span>
-    </button>
-  );
+  const addButton = (item: GearItem) => cart[item.id]
+    ? <Stepper name={item.name} value={cart[item.id]} max={limitFor(item)} onChange={value => setQuantity(item, value)} />
+    : (
+      <button type="button" className="sd-add" disabled={limitFor(item) === 0} onClick={() => setQuantity(item, 1)} aria-label={`Add ${item.name}`}>
+        <Icon name="plus" />
+        <span>Add</span>
+      </button>
+    );
 
   return (
     <div hidden={!visible}>
@@ -174,7 +248,7 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
                   {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span>{categoryInfo(item.category).emoji}</span>}
                   <span className="sd-focus" aria-hidden="true"><i /><i /><i /><i /></span>
                 </button>
-                <span className="sd-state" data-state={stateOf(item)}>{stateText[stateOf(item)]}</span>
+                <span className="sd-state" data-state={statusOf(item).state}>{statusOf(item).short}</span>
                 <div className="sd-gear-body">
                   <small>{item.brand}</small>
                   <h3><button type="button" onClick={() => showDetail(item)}>{item.name}</button></h3>
@@ -199,7 +273,7 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
               <button type="button" className="sd-cartbar" onClick={() => setCartOpen(true)} aria-label={`Open rental enquiry, ${count} items`}>
                 <span className="sd-cartbar-count">{count}</span>
                 <span><strong>Your kit</strong><small>{rupees(perDay)} / day</small></span>
-                <span className="sd-cartbar-go">Pick dates <Icon name="arrow" /></span>
+                <span className="sd-cartbar-go">{short.length ? 'Check availability' : period ? 'Review kit' : 'Pick dates'} <Icon name="arrow" /></span>
               </button>
             </motion.div>
           )}
@@ -215,13 +289,22 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
           footer={(
             <>
               <p className="sd-price"><strong>{rupees(detail.dailyRate)}</strong><small>/day per item</small></p>
+              {limitFor(detail) > 0 && <Stepper name={detail.name} value={Math.min(wanted, limitFor(detail))} max={limitFor(detail)} onChange={setWanted} />}
               <button
                 type="button"
                 className="sd-btn sd-btn-primary"
-                disabled={stateOf(detail) === 'off' && !cart[detail.id]}
-                onClick={() => { toggle(detail); setDetailId(null); }}
+                disabled={limitFor(detail) === 0 && !cart[detail.id]}
+                onClick={() => {
+                  const value = Math.min(wanted, limitFor(detail));
+                  setCart(current => {
+                    const next = { ...current };
+                    if (value < 1) delete next[detail.id]; else next[detail.id] = value;
+                    return next;
+                  });
+                  setDetailId(null);
+                }}
               >
-                {cart[detail.id] ? 'Remove from kit' : stateOf(detail) === 'off' ? 'Not on rent' : 'Add to kit'}
+                {limitFor(detail) === 0 ? (cart[detail.id] ? 'Remove from kit' : 'Not available') : wanted === 0 ? 'Remove from kit' : cart[detail.id] ? 'Update kit' : 'Add to kit'}
               </button>
             </>
           )}
@@ -236,8 +319,8 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
               fallback={<div className="absolute inset-0 grid place-items-center text-6xl">{categoryInfo(detail.category).emoji}</div>}
             />
           </div>
-          <p><span className="sd-state sd-state-inline" data-state={stateOf(detail)}>{stateText[stateOf(detail)]}</span></p>
-          {stateOf(detail) === 'busy' && <p className="sd-note">Booked right now. Send us your dates and we will confirm.</p>}
+          <p><span className="sd-state sd-state-inline" data-state={statusOf(detail).state}>{statusOf(detail).short}</span></p>
+          <p className="sd-note">{statusOf(detail).long}</p>
           {detail.description && <p className="sd-text">{detail.description}</p>}
           {detail.specs.length > 0 && (
             <ul className="sd-specs">{detail.specs.map(spec => <li key={spec}>{spec}</li>)}</ul>
@@ -262,16 +345,42 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
                   <li key={item.id}>
                     <span className="sd-cart-thumb">{item.image ? <img src={item.image} alt="" /> : categoryInfo(item.category).emoji}</span>
                     <span className="min-w-0 flex-1"><strong>{item.name}</strong><small>{rupees(item.dailyRate)} / day</small></span>
-                    <span className="sd-stepper">
-                      <button type="button" onClick={() => setQuantity(item, quantity - 1)} aria-label={`Remove one ${item.name}`}>−</button>
-                      <b>{quantity}</b>
-                      <button type="button" onClick={() => setQuantity(item, quantity + 1)} disabled={quantity >= item.totalStock} aria-label={`Add one ${item.name}`}>+</button>
-                    </span>
+                    <Stepper name={item.name} value={quantity} max={limitFor(item)} onChange={value => changeInKit(item, value)} />
+                    {quantity <= limitFor(item) && <span className="sd-line-status" data-state={statusOf(item).state}>{statusOf(item).long}</span>}
+                    {quantity > limitFor(item) && (
+                      <span role="alert" className="sd-short">
+                        {shortText(item)}
+                        <button type="button" onClick={() => changeInKit(item, limitFor(item))}>{limitFor(item) ? `Use ${limitFor(item)}` : 'Remove'}</button>
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
-              {!lines.length && <p className="sd-note">Your kit is empty.</p>}
+              {!lines.length && <p className="sd-note">Your kit is empty. Add an item below.</p>}
               {errors.cart && <p role="alert" className="sd-error">{errors.cart}</p>}
+              <button type="button" className="sd-btn sd-addmore" aria-expanded={adding || !lines.length} onClick={() => setAdding(!adding)}>
+                <Icon name={adding || !lines.length ? 'close' : 'plus'} />{adding || !lines.length ? 'Hide item list' : 'Add more items'}
+              </button>
+              {(adding || !lines.length) && (
+                <div className="sd-picker">
+                  <input type="search" value={find} onChange={event => setFind(event.target.value)} placeholder="Search gear to add…" aria-label="Search gear to add" />
+                  <ul>
+                    {others.map(item => (
+                      <li key={item.id}>
+                        <span>
+                          <strong>{item.name}</strong>
+                          <small>{rupees(item.dailyRate)} / day</small>
+                          <em data-state={statusOf(item).state}>{statusOf(item).long}</em>
+                        </span>
+                        <button type="button" className="sd-add" disabled={limitFor(item) === 0} onClick={() => { setQuantity(item, 1); setErrors(current => ({ ...current, cart: '' })); }} aria-label={`Add ${item.name} to kit`}>
+                          <Icon name="plus" />Add
+                        </button>
+                      </li>
+                    ))}
+                    {!others.length && <li className="sd-note">No other items to add.</li>}
+                  </ul>
+                </div>
+              )}
               <div className="sd-form">
                 <Field half label="Pick-up date" error={errors.startDate}><input type="date" min={todayKey()} value={form.startDate} onChange={event => edit({ startDate: event.target.value })} /></Field>
                 <Field half label="Return date" error={errors.endDate}><input type="date" min={form.startDate || todayKey()} value={form.endDate} onChange={event => edit({ endDate: event.target.value })} /></Field>
@@ -280,13 +389,25 @@ export const GearShop: React.FC<{ visible: boolean }> = ({ visible }) => {
                 <Field label="Email" error={errors.email} wide><input type="email" autoComplete="email" value={form.email} onChange={event => edit({ email: event.target.value })} placeholder="you@example.com" /></Field>
                 <Field label="About your shoot (optional)" wide><textarea rows={2} value={form.message} onChange={event => edit({ message: event.target.value })} /></Field>
               </div>
+              {period && (
+                <p role="status" className="sd-note">
+                  {checking ? 'Checking availability…' : !free ? 'Live availability is not reachable right now. We will confirm it with you.' : short.length ? '' : `✓ Everything in your kit is free for ${range}.`}
+                </p>
+              )}
+              {suggestion && (
+                <button type="button" className="sd-btn sd-suggest" onClick={() => edit({ startDate: suggestion.start, endDate: suggestion.end })}>
+                  Your whole kit is free {dayRange(suggestion.start, suggestion.end)}. Use these dates
+                </button>
+              )}
               <div className="sd-estimate">
                 <span>{days ? `${days} day${days === 1 ? '' : 's'}` : 'Pick dates for an estimate'}</span>
                 <strong>{days ? `${rupees(perDay * days)} estimated` : `${rupees(perDay)} / day`}</strong>
                 <small>This is an enquiry, not a confirmed booking. We confirm availability and the final price.</small>
               </div>
               {failure && <p role="alert" className="sd-error">{failure}</p>}
-              <button type="submit" className="sd-btn sd-btn-primary sd-btn-block" disabled={sending}>{sending ? 'Sending…' : 'Send rental enquiry'}</button>
+              <button type="submit" className="sd-btn sd-btn-primary sd-btn-block" disabled={sending || checking || short.length > 0}>
+                {sending ? 'Sending…' : checking ? 'Checking availability…' : short.length ? 'Fix availability to continue' : 'Send rental enquiry'}
+              </button>
             </form>
           )}
         </Sheet>

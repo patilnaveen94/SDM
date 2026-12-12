@@ -1,6 +1,7 @@
 import React from 'react';
 
 export type AdminIconName =
+  | 'squad'
   | 'dashboard'
   | 'gear'
   | 'inventory'
@@ -28,6 +29,7 @@ export type AdminIconName =
   | 'chat';
 
 const iconShapes: Record<AdminIconName, React.ReactNode> = {
+  squad: <><circle cx="9" cy="8" r="3" /><path d="M3.5 20a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14.6a4.5 4.5 0 0 1 4.5 4.9" /></>,
   phone: <path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" />,
   chat: <><path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z" /><path d="M9 10.5h6M9 13.5h4" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m21 21-4.5-4.5" /></>,

@@ -14,6 +14,7 @@ import { handOverOrder } from './handOver';
 import { orderStage } from './attention';
 import { InvoiceModal } from './InvoiceModal';
 import { RecordPaymentModal } from './RecordPaymentModal';
+import { SquadPanel } from './SquadPanel';
 import { ReturnModal } from './ReturnModal';
 import { toast } from './ui/feedback';
 import { Badge, Drawer, formatDay, formatTime, money } from './ui/kit';
@@ -109,6 +110,14 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({ order, onC
             <p className="ui-muted mt-2">{[order.squadDetails && `Squad: ${order.squadDetails}`, order.equipmentDetails && `Equipment: ${order.equipmentDetails}`].filter(Boolean).join(' · ')}</p>
           )}
         </div>
+
+        {order.type === 'event_booking' && (
+          <div className="ui-section">
+            <h3>Squad</h3>
+            {order.venue && <p className="ui-muted mb-2">Venue: {order.venue}</p>}
+            <SquadPanel order={order} onChanged={onChanged} />
+          </div>
+        )}
 
         <div className="ui-section">
           <h3>Items and charges</h3>

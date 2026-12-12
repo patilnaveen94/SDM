@@ -19,6 +19,7 @@ import {
   QuoteRequest,
   saveCustomerProfile,
   searchCustomersByName,
+  SquadMember,
   updateOrder,
 } from '../store/dataStore';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -27,6 +28,8 @@ import { AdminIcon } from './AdminIcon';
 import { dayRange, holder, lineWarnings } from './availabilityText';
 import { whatsAppLink } from './customerDirectory';
 import { categoryInfo } from './gearMeta';
+import { SquadPanel } from './SquadPanel';
+import { SquadPicker } from './SquadPicker';
 import { customerDocumentLabels, getOrderDocuments, getProfileDocuments } from './orderDocuments';
 import { confirmAction, toast } from './ui/feedback';
 import { addDays, formatDay, money, toDateKey } from './ui/kit';
@@ -55,6 +58,8 @@ function initialForm({ order, quote, customer }: ComposerSeed) {
     items: [] as OrderItem[],
     eventType: '',
     squad: '',
+    crew: [] as SquadMember[],
+    venue: '',
     equipment: '',
     notes: '',
     discount: 0,
@@ -77,6 +82,8 @@ function initialForm({ order, quote, customer }: ComposerSeed) {
       items: order.items.map(item => ({ ...item })),
       eventType: order.eventType || '',
       squad: order.squadDetails || '',
+      crew: (order.squad || []).map(member => ({ ...member })),
+      venue: order.venue || '',
       equipment: order.equipmentDetails || '',
       notes: order.notes || '',
       discount: order.discountAmount || 0,
@@ -310,6 +317,8 @@ export const OrderComposer: React.FC<{ seed: ComposerSeed; onClose: () => void; 
       endTime: form.endTime,
       eventType: rental ? undefined : form.eventType,
       squadDetails: rental ? undefined : form.squad.trim() || undefined,
+      squad: rental ? undefined : form.crew,
+      venue: rental ? undefined : form.venue.trim() || undefined,
       equipmentDetails: rental ? undefined : form.equipment.trim() || undefined,
       notes: form.notes || undefined,
       discountAmount: discount,
@@ -387,6 +396,7 @@ export const OrderComposer: React.FC<{ seed: ComposerSeed; onClose: () => void; 
           <span className="oc-success-mark" aria-hidden="true">✓</span>
           <h2 id="order-form-title">Order created</h2>
           <p>{orderRef(created)} · {created.customerName} · {money(created.totalAmount)}</p>
+          {Boolean(created.squad?.length) && <SquadPanel order={created} />}
           <div>
             <button type="button" className="admin-button" onClick={() => onInvoice(created)}>Invoice</button>
             <a className="admin-button" href={`${whatsAppLink(created.customerPhone)}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">WhatsApp confirmation</a>
@@ -475,7 +485,8 @@ export const OrderComposer: React.FC<{ seed: ComposerSeed; onClose: () => void; 
               {!rental && (
                 <div className="oc-grid">
                   <label className="oc-field">Event type *<input placeholder="Wedding, corporate…" value={form.eventType} onChange={event => set({ eventType: event.target.value })} /></label>
-                  <label className="oc-field">Squad / crew<textarea rows={2} value={form.squad} onChange={event => set({ squad: event.target.value })} /></label>
+                  <label className="oc-field">Venue<input placeholder="Hall name and area" value={form.venue} onChange={event => set({ venue: event.target.value })} /></label>
+                  <label className="oc-field">Crew requirement<textarea rows={2} value={form.squad} onChange={event => set({ squad: event.target.value })} /></label>
                   <label className="oc-field">Equipment required<textarea rows={2} value={form.equipment} onChange={event => set({ equipment: event.target.value })} /></label>
                 </div>
               )}
@@ -563,6 +574,14 @@ export const OrderComposer: React.FC<{ seed: ComposerSeed; onClose: () => void; 
                 </div>
               )}
             </Step>
+
+            {!rental && (
+              <Step number={4} title="Squad" done={form.crew.length > 0}>
+                {form.squad && <p className="ui-muted">Requirement: {form.squad}</p>}
+                <SquadPicker squad={form.crew} onChange={crew => set({ crew })} period={form.startDate ? { startDate: form.startDate, endDate: form.endDate || form.startDate } : null} days={days} excludeOrderId={editing?.id} />
+                <p className="ui-muted">You can send each person their WhatsApp message from the order after saving.</p>
+              </Step>
+            )}
 
             <label className="oc-field">Notes<textarea rows={2} placeholder="Anything the team should know" value={form.notes} onChange={event => set({ notes: event.target.value })} /></label>
           </div>

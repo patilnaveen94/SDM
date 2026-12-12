@@ -1,12 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   calculateLateReturnCharge,
+  estimateExtension,
+  getExtensionProblem,
+  getOrderAmountPaid,
+  getOrderBalance,
+  getOrderReturnDeadline,
   getOutstandingOrderItems,
-  markItemsPartiallyReturned,
   Order,
+  processReturn,
 } from '../store/dataStore';
-import { ModalCloseButton } from '../components/ModalCloseButton';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { InvoiceModal } from './InvoiceModal';
+import { Drawer } from './ui/kit';
 import { toast } from './ui/feedback';
 
 export function formatLateDuration(lateHours: number): string {
@@ -21,159 +26,237 @@ export function formatLateDuration(lateHours: number): string {
   ].filter(Boolean).join(' ') || 'less than a minute';
 }
 
-interface PendingReturn {
-  returnedItems: Array<{ gearId: string; quantity: number }>;
-  note: string;
-  recordMissingItems: boolean;
-  lateHours: number;
-  lateCharge: number;
-}
+type Plan = 'keep' | 'extend' | 'missing';
 
-const inputCls = 'w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:border-gold focus:outline-none transition-colors placeholder-gray-500';
+const money = (value: number) => `₹${value.toLocaleString('en-IN')}`;
+const pad = (value: number) => String(value).padStart(2, '0');
+const when = (date: string, time?: string) =>
+  `${new Date(`${date}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${time ? `, ${time}` : ''}`;
+const units = (count: number) => `${count} item${count === 1 ? '' : 's'}`;
 
 export const ReturnModal: React.FC<{ order: Order; onClose: () => void; onSaved?: () => void }> = ({ order, onClose, onSaved }) => {
   const outstanding = getOutstandingOrderItems(order);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [damaged, setDamaged] = useState(false);
+  const [damageAmount, setDamageAmount] = useState('');
+  const [damageNote, setDamageNote] = useState('');
+  const [plan, setPlan] = useState<Plan>('keep');
+  const [newEnd, setNewEnd] = useState(() => {
+    // One day beyond whichever is later: the current return time or now.
+    const next = new Date(Math.max(getOrderReturnDeadline(order).getTime() || 0, Date.now()) + 86400000);
+    return { date: `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`, time: order.endTime || '18:00' };
+  });
+  const [extensionAmount, setExtensionAmount] = useState<string | null>(null);
+  const [chargeLate, setChargeLate] = useState(true);
+  const [payment, setPayment] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
-  const [late, setLate] = useState<PendingReturn | null>(null);
-  useBodyScrollLock(true);
+  const [saved, setSaved] = useState<{ order: Order; returned: string; pending: string } | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const returnedItems = outstanding
+    .map(item => ({ gearId: item.gearId, quantity: quantities[item.gearId] || 0 }))
+    .filter(item => item.quantity > 0);
+  const returningCount = returnedItems.reduce((sum, item) => sum + item.quantity, 0);
+  const remaining = outstanding.flatMap(item => {
+    const quantity = item.quantity - (quantities[item.gearId] || 0);
+    return quantity > 0 ? [{ ...item, quantity }] : [];
+  });
+  const remainingCount = remaining.reduce((sum, item) => sum + item.quantity, 0);
+  const outstandingCount = returningCount + remainingCount;
+  const overdue = getOrderReturnDeadline(order).getTime() < Date.now();
 
-  const save = (pending: Omit<PendingReturn, 'lateCharge' | 'lateHours'>, lateCharge: number, lateHours: number) => {
-    const updated = markItemsPartiallyReturned(order.id, pending.returnedItems, pending.note, pending.recordMissingItems, lateCharge, lateHours);
-    if (!updated) {
-      setError('Could not save this return. Check quantities and try again.');
-      setLate(null);
-      return;
-    }
-    toast(updated.status === 'partially_returned' ? 'Part return saved. The order stays open.' : 'Gear received.');
-    onClose();
-    onSaved?.();
+  const extending = plan === 'extend' && remainingCount > 0 && order.type === 'rental';
+  const estimate = extending ? estimateExtension(order, remaining, newEnd.date, newEnd.time) : { periods: 0, amount: 0 };
+  const extensionCharge = extending ? Math.max(0, Number(extensionAmount ?? estimate.amount) || 0) : 0;
+  const extensionProblem = extending ? getExtensionProblem(order, remaining, newEnd.date, newEnd.time) : '';
+
+  const late = calculateLateReturnCharge(order, returnedItems);
+  const lateCharge = chargeLate ? late.amount : 0;
+  const damageCharge = damaged && returningCount ? Math.max(0, Number(damageAmount) || 0) : 0;
+
+  const paid = getOrderAmountPaid(order);
+  const newTotal = order.totalAmount + lateCharge + damageCharge + extensionCharge;
+  const balance = Math.max(0, getOrderBalance(order) + lateCharge + damageCharge + extensionCharge);
+  const collect = Number(payment) || 0;
+
+  const nothingToSave = returningCount === 0 && !extending && !(plan === 'missing' && remainingCount);
+  const action = returningCount === 0
+    ? plan === 'missing' ? 'Record as missing' : 'Extend rental'
+    : remainingCount === 0 ? 'Complete return' : `Receive ${units(returningCount)}`;
+
+  const setQuantity = (gearId: string, quantity: number, max: number) => {
+    setQuantities(current => ({ ...current, [gearId]: Math.min(max, Math.max(0, quantity)) }));
+    setExtensionAmount(null);
+    setError('');
   };
+  const everything = () => { setQuantities(Object.fromEntries(outstanding.map(item => [item.gearId, item.quantity]))); setError(''); };
 
-  const submit = (received: Record<string, number>, recordMissingItems = false) => {
-    const returnedItems = Object.entries(received)
-      .filter(([, quantity]) => quantity > 0)
-      .map(([gearId, quantity]) => ({ gearId, quantity }));
-    if (returnedItems.length === 0 && !recordMissingItems) {
-      setError('Enter the quantity received for at least one item.');
-      return;
-    }
-    const pending = {
+  const names = (items: Array<{ gearId: string; quantity: number }>) =>
+    items.map(item => `${order.items.find(line => line.gearId === item.gearId)?.gearName || 'item'} ×${item.quantity}`).join(', ');
+
+  const submit = () => {
+    if (extensionProblem) return setError(extensionProblem);
+    if (damaged && damageCharge > 0 && !damageNote.trim()) return setError('Describe the damage, so it can be shown on the invoice.');
+    if (collect < 0 || collect > balance + 0.005) return setError(`You can collect up to ${money(balance)}.`);
+    const pendingText = names(remaining);
+    const updated = processReturn(order.id, {
       returnedItems,
-      recordMissingItems,
-      note: note.trim() || (returnedItems.length > 0
-        ? `Returned ${returnedItems.map(item => `${order.items.find(line => line.gearId === item.gearId)?.gearName || 'item'} ×${item.quantity}`).join(', ')}.`
-        : 'No items received; outstanding items remain open for follow-up.'),
-    };
-    const charge = calculateLateReturnCharge(order, returnedItems);
-    if (charge.amount > 0) {
-      setLate({ ...pending, lateHours: charge.lateHours, lateCharge: charge.amount });
-      setError('');
-      return;
-    }
-    save(pending, 0, 0);
+      recordMissingItems: plan === 'missing' && remainingCount > 0,
+      note: note.trim() || (returningCount ? `Returned ${names(returnedItems)}.` : plan === 'missing' ? `Missing: ${pendingText}.` : 'Rental extended.'),
+      lateReturnCharge: lateCharge,
+      lateHours: lateCharge ? late.lateHours : 0,
+      damageCharge,
+      damageNote: damaged && returningCount ? damageNote : '',
+      extension: extending ? { endDate: newEnd.date, endTime: newEnd.time, amount: extensionCharge } : undefined,
+      payment: collect,
+    });
+    if (!updated) return setError('This could not be saved. Refresh the page and try again.');
+    setSaved({ order: updated, returned: names(returnedItems), pending: pendingText });
+    toast(remainingCount ? 'Saved. The order stays open.' : 'Gear received.');
   };
 
-  const everything = () => submit(Object.fromEntries(outstanding.map(item => [item.gearId, item.quantity])));
-  const incomplete = outstanding.some(item => item.quantity - (quantities[item.gearId] || 0) > 0);
-  const anySelected = outstanding.some(item => (quantities[item.gearId] || 0) > 0);
+  const close = () => { onClose(); if (saved) onSaved?.(); };
+
+  const summaryText = saved ? [
+    `Hello ${saved.order.customerName}, your SDM rental #${saved.order.id.slice(-6).toUpperCase()}:`,
+    saved.returned && `Received: ${saved.returned}`,
+    saved.pending && `Still with you: ${saved.pending} (due ${when(saved.order.endDate, saved.order.endTime)})`,
+    `Total ${money(saved.order.totalAmount)}, paid ${money(getOrderAmountPaid(saved.order))}, balance ${money(getOrderBalance(saved.order))}.`,
+  ].filter(Boolean).join('\n') : '';
 
   return (
-    <div className="mobile-dialog-backdrop fixed inset-0 z-[60] grid place-items-center overflow-hidden overscroll-none bg-obsidian/90 p-2 backdrop-blur-sm sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="partial-return-title" className="mobile-dialog-panel max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-dark-surface p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-6" onMouseDown={event => event.stopPropagation()}>
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <div>
-            <h2 id="partial-return-title" className="modal-title text-lg font-bold">Record returned items</h2>
-            <p className="mt-1 text-xs text-gray-500">{order.customerName} · {outstanding.reduce((sum, item) => sum + item.quantity, 0)} unit(s) still out</p>
-          </div>
-          <ModalCloseButton label="Close return dialog" onClick={onClose} />
-        </div>
-        {late ? (
-          <div role="alertdialog" aria-labelledby="late-return-title" aria-describedby="late-return-description" className="rounded-2xl border border-orange-400/20 bg-orange-500/[0.06] p-4">
-            <h3 id="late-return-title" className="text-base font-bold text-orange-200">Return deadline missed</h3>
-            <p id="late-return-description" className="mt-2 text-sm leading-6 text-gray-300">
-              Due back {order.endDate} {order.endTime || 'by end of day'}; this return is {formatLateDuration(late.lateHours)} late. The prorated late fee for the returned quantities is <span className="font-bold text-white">₹{late.lateCharge.toLocaleString('en-IN')}</span>.
-            </p>
-            <p className="mt-2 text-xs leading-5 text-gray-500">The fee uses each item’s daily rental rate divided by 24, multiplied by the overdue hours.</p>
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              <button type="button" onClick={() => save(late, late.lateCharge, late.lateHours)} className="min-h-11 rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white hover:bg-orange-600">
-                Charge ₹{late.lateCharge.toLocaleString('en-IN')} and save
-              </button>
-              <button type="button" onClick={() => save(late, 0, 0)} className="min-h-11 rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-gray-300 hover:bg-white/5">
-                Save without extra charge
-              </button>
-              <button type="button" onClick={() => setLate(null)} className="min-h-11 rounded-xl px-4 py-2 text-sm text-gray-500 hover:text-white sm:col-span-2">
-                Back to return details
-              </button>
+    <>
+      <Drawer
+        title={saved ? 'Return recorded' : 'Receive gear'}
+        subtitle={`${order.customerName} · #${order.id.slice(-6).toUpperCase()} · due ${when(order.endDate, order.endTime)}`}
+        onClose={close}
+        footer={saved ? (
+          <button type="button" className="admin-button admin-button-primary rt-grow" onClick={close}>Done</button>
+        ) : (
+          <>
+            <button type="button" className="admin-button" onClick={close}>Cancel</button>
+            <button type="button" className="admin-button admin-button-primary rt-grow" disabled={nothingToSave} onClick={submit}>{action}</button>
+          </>
+        )}
+      >
+        {saved ? (
+          <div className="rt-done" role="status">
+            <span aria-hidden="true">✓</span>
+            <h3>{getOutstandingOrderItems(saved.order).length && saved.order.status !== 'settled' && saved.order.status !== 'returned_pending_payment' ? 'Order stays open' : 'All gear is back'}</h3>
+            <dl className="rt-bill">
+              {saved.returned && <div><dt>Received now</dt><dd>{saved.returned}</dd></div>}
+              {saved.pending && <div><dt>Still with customer</dt><dd>{saved.pending}<small>Due {when(saved.order.endDate, saved.order.endTime)}</small></dd></div>}
+              <div><dt>Invoice total</dt><dd>{money(saved.order.totalAmount)}</dd></div>
+              <div><dt>Paid</dt><dd>{money(getOrderAmountPaid(saved.order))}</dd></div>
+              <div className="rt-total"><dt>Balance due</dt><dd>{money(getOrderBalance(saved.order))}</dd></div>
+            </dl>
+            <div className="rt-actions">
+              <button type="button" className="admin-button" onClick={() => setInvoiceOpen(true)}>View invoice</button>
+              <a className="admin-button" target="_blank" rel="noopener noreferrer" href={`https://wa.me/91${saved.order.customerPhone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(summaryText)}`}>Send summary on WhatsApp</a>
             </div>
           </div>
         ) : (
-          <>
-            <button type="button" onClick={everything} className="admin-button admin-button-primary mb-4 w-full">✓ Everything is back</button>
-            <p className="mb-2 text-xs text-gray-500">Or tick only what you received:</p>
-            <div className="space-y-3">
-              {outstanding.map(item => (
-                <div key={item.gearId} className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                  <label className="flex min-w-0 items-center gap-3">
-                    <input
-                      aria-label={`Mark ${item.gearName} as returned`}
-                      type="checkbox"
-                      checked={(quantities[item.gearId] || 0) > 0}
-                      onChange={event => { setQuantities(current => ({ ...current, [item.gearId]: event.target.checked ? item.quantity : 0 })); setError(''); }}
-                      className="h-5 w-5 shrink-0 accent-blue-700"
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-white">{item.gearName}</span>
-                      <span className="block text-xs text-gray-500">{item.quantity} still out</span>
-                    </span>
-                  </label>
-                  {(quantities[item.gearId] || 0) > 0 && item.quantity > 1 && (
-                    <label className="flex shrink-0 items-center gap-2 text-xs text-gray-400">
-                      Received
-                      <input
-                        aria-label={`Quantity of ${item.gearName} returned`}
-                        type="number"
-                        min={1}
-                        max={item.quantity}
-                        step={1}
-                        value={quantities[item.gearId]}
-                        onChange={event => setQuantities(current => ({ ...current, [item.gearId]: Math.min(item.quantity, Math.max(0, Math.floor(Number(event.target.value) || 0))) }))}
-                        className="w-16 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-center text-sm text-white"
-                      />
-                      / {item.quantity}
-                    </label>
+          <div className="rt">
+            <section>
+              <header>
+                <h3><b>1</b> What came back?</h3>
+                <button type="button" className="ui-link" onClick={everything}>Everything is back</button>
+              </header>
+              <ul>
+                {outstanding.map(item => {
+                  const value = quantities[item.gearId] || 0;
+                  const taken = order.items.find(line => line.gearId === item.gearId)?.quantity || item.quantity;
+                  return (
+                    <li key={item.gearId} className="rt-line" data-on={value > 0}>
+                      <span>
+                        <strong>{item.gearName}</strong>
+                        <small>{taken} taken · {taken - item.quantity} returned before · {item.quantity} with customer</small>
+                      </span>
+                      <span className="rt-stepper">
+                        <button type="button" aria-label={`Return one less ${item.gearName}`} disabled={value === 0} onClick={() => setQuantity(item.gearId, value - 1, item.quantity)}>−</button>
+                        <output aria-label={`${item.gearName} returning now`}>{value}</output>
+                        <button type="button" aria-label={`Return one more ${item.gearName}`} disabled={value >= item.quantity} onClick={() => setQuantity(item.gearId, value + 1, item.quantity)}>+</button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {returningCount > 0 && (
+                <>
+                  <label className="rt-check"><input type="checkbox" checked={damaged} onChange={event => { setDamaged(event.target.checked); setError(''); }} /> Something came back damaged</label>
+                  {damaged && (
+                    <div className="rt-fields">
+                      <label>Damage charge (₹)<input type="number" min={0} inputMode="decimal" value={damageAmount} onChange={event => { setDamageAmount(event.target.value); setError(''); }} /></label>
+                      <label>What is damaged<input value={damageNote} onChange={event => { setDamageNote(event.target.value); setError(''); }} placeholder="E.g. scratched front element" /></label>
+                    </div>
                   )}
-                </div>
-              ))}
-            </div>
-            <label className="mt-4 block text-xs text-gray-400">
-              Return note (optional details or missing items)
-              <textarea value={note} onChange={event => { setNote(event.target.value); setError(''); }} rows={2} className={inputCls + ' mt-2 resize-none'} placeholder="E.g. Returned camera body; one battery is still missing." />
-            </label>
-            {error && <p role="alert" className="mt-2 text-xs text-red-400">{error}</p>}
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button type="button" disabled={!anySelected} onClick={() => submit(quantities)} className="rounded-xl bg-gold py-3 text-sm font-bold text-obsidian disabled:opacity-40">
-                {anySelected && !incomplete ? 'Complete Return' : 'Save Partial Return'}
-              </button>
-              {incomplete && (
-                <button type="button" onClick={() => submit(quantities, true)} className="rounded-xl border border-orange-400/30 bg-orange-500/10 py-3 text-sm font-bold text-orange-200 hover:bg-orange-500/20">
-                  Record Missing Items · Keep Order Open
-                </button>
+                </>
               )}
-              <button type="button" onClick={onClose} className="rounded-xl border border-white/10 py-3 text-sm text-gray-300 sm:col-span-2">Cancel</button>
-            </div>
-          </>
+            </section>
+
+            {remainingCount > 0 && (
+              <section>
+                <header><h3><b>2</b> The other {units(remainingCount)} of {outstandingCount}</h3></header>
+                <div className="rt-plans" role="radiogroup" aria-label="What happens to the remaining gear">
+                  {([
+                    ['keep', overdue ? 'Still to come back' : 'Returns as agreed', overdue ? 'Already late. The late fee is added when it arrives.' : `Due ${when(order.endDate, order.endTime)}. No extra charge.`],
+                    ...(order.type === 'rental' ? [['extend', 'Extend the rental', 'Set a new return time and charge for it.']] : []),
+                    ['missing', 'Report missing', 'Keeps the order open and flags the gear.'],
+                  ] as Array<[Plan, string, string]>).map(([value, title, hint]) => (
+                    <button key={value} type="button" role="radio" aria-checked={plan === value} onClick={() => { setPlan(value); setError(''); }}>
+                      <strong>{title}</strong>
+                      <small>{hint}</small>
+                    </button>
+                  ))}
+                </div>
+                {extending && (
+                  <>
+                    <div className="rt-fields">
+                      <label>New return date<input type="date" min={order.endDate} value={newEnd.date} onChange={event => { setNewEnd({ ...newEnd, date: event.target.value }); setExtensionAmount(null); setError(''); }} /></label>
+                      <label>Time<input type="time" value={newEnd.time} onChange={event => { setNewEnd({ ...newEnd, time: event.target.value }); setExtensionAmount(null); setError(''); }} /></label>
+                      <label>Extension charge (₹)<input type="number" min={0} inputMode="decimal" value={extensionAmount ?? String(estimate.amount)} onChange={event => setExtensionAmount(event.target.value)} /></label>
+                    </div>
+                    {extensionProblem
+                      ? <p role="alert" className="ui-error">{extensionProblem}</p>
+                      : <p className="rt-ok">✓ Free until then. {estimate.periods} extra {order.rentalHoursPerPeriod ? `${order.rentalHoursPerPeriod}-hour period` : 'day'}{estimate.periods === 1 ? '' : 's'} at the agreed rate is {money(estimate.amount)}. You can change the charge.</p>}
+                  </>
+                )}
+              </section>
+            )}
+
+            <section>
+              <header><h3><b>{remainingCount > 0 ? 3 : 2}</b> Billing</h3></header>
+              {late.amount > 0 && (
+                <label className="rt-check rt-late">
+                  <input type="checkbox" checked={chargeLate} onChange={event => setChargeLate(event.target.checked)} />
+                  {formatLateDuration(late.lateHours)} late. Charge a late fee of {money(late.amount)}
+                </label>
+              )}
+              <dl className="rt-bill">
+                <div><dt>Current invoice</dt><dd>{money(order.totalAmount)}</dd></div>
+                {lateCharge > 0 && <div><dt>Late fee</dt><dd>+ {money(lateCharge)}</dd></div>}
+                {extensionCharge > 0 && <div><dt>Extension</dt><dd>+ {money(extensionCharge)}</dd></div>}
+                {damageCharge > 0 && <div><dt>Damage</dt><dd>+ {money(damageCharge)}</dd></div>}
+                <div><dt>New total</dt><dd>{money(newTotal)}</dd></div>
+                <div><dt>Already paid</dt><dd>− {money(paid)}</dd></div>
+                <div className="rt-total"><dt>Balance due</dt><dd>{money(balance)}</dd></div>
+              </dl>
+              {balance > 0 && (
+                <div className="rt-fields">
+                  <label>Collect now (₹, optional)<input type="number" min={0} max={balance} inputMode="decimal" value={payment} onChange={event => { setPayment(event.target.value); setError(''); }} /></label>
+                  <button type="button" className="admin-button" onClick={() => setPayment(String(balance))}>Full balance</button>
+                </div>
+              )}
+              <div className="rt-fields">
+                <label>Note (optional)<input value={note} onChange={event => setNote(event.target.value)} placeholder="Condition, who handed it over…" /></label>
+              </div>
+              {error && <p role="alert" className="ui-error">{error}</p>}
+            </section>
+          </div>
         )}
-      </section>
-    </div>
+      </Drawer>
+      {invoiceOpen && saved && <InvoiceModal order={saved.order} onClose={() => setInvoiceOpen(false)} />}
+    </>
   );
 };

@@ -435,3 +435,33 @@ html[data-theme='light'] .site .sd-field small, html[data-theme='light'] .site .
   .site .sd-film > div { flex-wrap: wrap; width: auto; justify-content: center; animation: none; }
   .site .sd-leak, .site .sd-hero-media span { animation: none; }
 }
+
+/* Rental dates and quantities */
+.site .sd-gear-body > div { flex-wrap: wrap; row-gap: 0.4rem; }
+.site .sd-cart li { flex-wrap: wrap; }
+.site .sd-short { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: #ff7b8b; font-size: 0.75rem; font-weight: 600; }
+html[data-theme='light'] .site .sd-short { color: #be123c; }
+.site .sd-short button { min-height: 2rem; border: 1px solid currentColor; border-radius: 999px; padding: 0 0.8rem; }
+.site .sd-sheet > footer { flex-wrap: wrap; }
+
+
+/* Item status inside the kit, and adding more without leaving it */
+.site .sd-line-status, .site .sd-picker em { flex-basis: 100%; color: #6ee7a8; font-size: 0.73rem; font-style: normal; font-weight: 600; }
+.site .sd-line-status[data-state='busy'], .site .sd-picker em[data-state='busy'] { color: #ffd27a; }
+.site .sd-line-status[data-state='off'], .site .sd-picker em[data-state='off'] { color: #ff9aa8; }
+html[data-theme='light'] .site .sd-line-status, html[data-theme='light'] .site .sd-picker em { color: #047857; }
+html[data-theme='light'] .site .sd-line-status[data-state='busy'], html[data-theme='light'] .site .sd-picker em[data-state='busy'] { color: #92400e; }
+html[data-theme='light'] .site .sd-line-status[data-state='off'], html[data-theme='light'] .site .sd-picker em[data-state='off'] { color: #be123c; }
+.site .sd-addmore { width: 100%; margin-bottom: 0.75rem; }
+.site .sd-picker { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; border: 1px solid var(--line); border-radius: 1rem; padding: 0.6rem; }
+.site .sd-picker input { width: 100%; min-height: 2.8rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--card); padding: 0 0.85rem; color: var(--text); font-size: 16px; }
+.site .sd-picker ul { max-height: 17rem; overflow-y: auto; overscroll-behavior: contain; }
+.site .sd-picker li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.2rem; }
+.site .sd-picker li + li { border-top: 1px solid var(--line); }
+.site .sd-picker li > span { display: flex; min-width: 0; flex-direction: column; }
+.site .sd-picker strong { font-size: 0.83rem; line-height: 1.3; }
+.site .sd-picker small { color: var(--muted); font-size: 0.72rem; }
+.site .sd-picker .sd-add:disabled { opacity: 0.4; }
+.site .sd-suggest { width: 100%; height: auto; margin-bottom: 0.75rem; padding-block: 0.6rem; border-color: var(--amber); }
+.site .sd-picker li > span { flex: 1; }
+.site .sd-picker li .sd-add { width: auto; flex: none; padding-inline: 1rem; }

@@ -1,4 +1,5 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import type { StockCalendar } from './publicStock';
 
 const PRIVATE_STATE_KEYS = [
   'sdm_gear_inventory',
@@ -9,6 +10,7 @@ const PRIVATE_STATE_KEYS = [
   'sdm_partners',
   'sdm_media_config',
   'sdm_billing_profile',
+  'sdm_technicians',
 ] as const;
 const QUOTE_REQUESTS_KEY = 'sdm_quote_requests';
 const LEGACY_BACKUP_KEY = 'sdm_pre_supabase_state';
@@ -260,6 +262,27 @@ export async function signOutAdmin(): Promise<void> {
 
 export function isAdminSessionActive(): boolean {
   return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+}
+
+/** Free units per gear id for those dates, or null when the server cannot say. */
+export async function fetchPublicAvailability(startDate: string, endDate: string): Promise<Record<string, number> | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const { data, error } = await getSupabaseClient().rpc('sdm_get_public_availability', { p_start: startDate, p_end: endDate });
+    return error || !data ? null : data as Record<string, number>;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPublicCalendar(): Promise<StockCalendar | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const { data, error } = await getSupabaseClient().rpc('sdm_get_public_calendar');
+    return error || !(data as StockCalendar | null)?.free ? null : data as StockCalendar;
+  } catch {
+    return null;
+  }
 }
 
 export async function submitQuoteRequest<T extends object>(request: T): Promise<T> {

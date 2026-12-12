@@ -224,3 +224,44 @@ html[data-theme] .admin-shell .admin-notify > header .admin-icon-button { backgr
   .admin-toasts { right: 0.75rem; left: 0.75rem; align-items: stretch; }
   .admin-toast { max-width: none; overflow-wrap: anywhere; }
 }
+
+/* ═══ Receive gear ═══════════════════════════════════════════════════════════ */
+
+.admin-shell .rt { display: flex; flex-direction: column; gap: 0.85rem; }
+.admin-shell .rt > section { display: flex; flex-direction: column; gap: 0.6rem; border: 1px solid var(--ad-border); border-radius: 0.75rem; background: var(--ad-surface); padding: 0.8rem; }
+.admin-shell .rt header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.admin-shell .rt h3 { display: flex; align-items: center; gap: 0.5rem; color: var(--ad-text); font-size: 0.88rem; font-weight: 750; }
+.admin-shell .rt h3 b { display: grid; width: 1.4rem; height: 1.4rem; flex: none; place-items: center; border-radius: 9999px; background: var(--ad-primary-soft); color: var(--ad-primary); font-size: 0.72rem; }
+.admin-shell .rt ul { display: flex; flex-direction: column; gap: 0.45rem; }
+.admin-shell .rt-line { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border: 1px solid var(--ad-border); border-radius: 0.6rem; padding: 0.55rem 0.7rem; }
+.admin-shell .rt-line[data-on='true'] { border-color: var(--ad-success); background: var(--ad-success-soft); }
+.admin-shell .rt-line > span:first-child { display: flex; min-width: 0; flex-direction: column; }
+.admin-shell .rt-line strong { color: var(--ad-text); font-size: 0.84rem; overflow-wrap: anywhere; }
+.admin-shell .rt-line small { color: var(--ad-text-3); font-size: 0.7rem; }
+.admin-shell .rt-stepper { display: inline-flex; flex: none; align-items: center; border: 1px solid var(--ad-border-strong); border-radius: 0.55rem; background: var(--ad-surface); }
+.admin-shell .rt-stepper button { width: 2.5rem; height: 2.5rem; color: var(--ad-text); font-size: 1.15rem; }
+.admin-shell .rt-stepper button:disabled { opacity: 0.3; }
+.admin-shell .rt-stepper output { min-width: 1.6rem; color: var(--ad-text); font-weight: 800; text-align: center; }
+.admin-shell .rt-check { display: flex; min-height: 2.25rem; align-items: center; gap: 0.55rem; color: var(--ad-text-2); font-size: 0.8rem; font-weight: 600; }
+.admin-shell .rt-check input { width: 1.15rem; height: 1.15rem; flex: none; }
+.admin-shell .rt-late { border: 1px solid var(--ad-warning); border-radius: 0.6rem; background: var(--ad-warning-soft); padding: 0.4rem 0.7rem; color: var(--ad-warning); }
+.admin-shell .rt-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.55rem; }
+.admin-shell .rt-fields label { display: flex; min-width: 0; flex: 1 1 9rem; flex-direction: column; gap: 0.25rem; color: var(--ad-text-3); font-size: 0.72rem; font-weight: 600; }
+.admin-shell .rt-fields input { width: 100%; }
+.admin-shell .rt-plans { display: grid; gap: 0.45rem; }
+.admin-shell .rt-plans button { display: flex; flex-direction: column; border: 1px solid var(--ad-border); border-radius: 0.6rem; padding: 0.55rem 0.75rem; text-align: left; }
+.admin-shell .rt-plans button[aria-checked='true'] { border-color: var(--ad-primary); background: var(--ad-primary-soft); box-shadow: inset 3px 0 0 var(--ad-primary); }
+.admin-shell .rt-plans strong { color: var(--ad-text); font-size: 0.82rem; }
+.admin-shell .rt-plans small { color: var(--ad-text-3); font-size: 0.72rem; }
+.admin-shell .rt-ok { color: var(--ad-success); font-size: 0.76rem; font-weight: 600; }
+.admin-shell .rt-bill > div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px dashed var(--ad-border); padding: 0.35rem 0; font-size: 0.8rem; }
+.admin-shell .rt-bill dt { flex: none; color: var(--ad-text-3); }
+.admin-shell .rt-bill dd { display: flex; min-width: 0; flex-direction: column; color: var(--ad-text); font-variant-numeric: tabular-nums; font-weight: 650; overflow-wrap: anywhere; text-align: right; }
+.admin-shell .rt-bill dd small { color: var(--ad-warning); font-size: 0.7rem; }
+.admin-shell .rt-bill > .rt-total { border-bottom: 0; }
+.admin-shell .rt-bill > .rt-total :is(dt, dd) { color: var(--ad-text); font-size: 1rem; font-weight: 800; }
+.admin-shell .rt-grow { flex: 1; }
+.admin-shell .rt-done { display: flex; flex-direction: column; align-items: stretch; gap: 0.75rem; text-align: center; }
+.admin-shell .rt-done > span { display: grid; width: 3.25rem; height: 3.25rem; margin: 0 auto; place-items: center; border-radius: 9999px; background: var(--ad-success-soft); color: var(--ad-success); font-size: 1.4rem; font-weight: 800; }
+.admin-shell .rt-done h3 { color: var(--ad-text); font-size: 1.05rem; font-weight: 750; }
+.admin-shell .rt-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }

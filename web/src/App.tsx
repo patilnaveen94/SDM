@@ -17,6 +17,7 @@ const ReportsPage = lazy(() => import('./admin/ReportsPage').then(module => ({ d
 const CustomersPage = lazy(() => import('./admin/CustomersPage').then(module => ({ default: module.CustomersPage })));
 const PaymentsPage = lazy(() => import('./admin/PaymentsPage').then(module => ({ default: module.PaymentsPage })));
 const GearPage = lazy(() => import('./admin/GearPage').then(module => ({ default: module.GearPage })));
+const TechniciansPage = lazy(() => import('./admin/TechniciansPage').then(module => ({ default: module.TechniciansPage })));
 const CalendarPage = lazy(() => import('./admin/CalendarPage').then(module => ({ default: module.CalendarPage })));
 
 const AdminPwaSetup: React.FC = () => {
@@ -106,6 +107,7 @@ const App: React.FC = () => {
           <Route path="/admin/inventory" element={<InventoryPage />} />
           <Route path="/admin/orders" element={<OrdersPage />} />
           <Route path="/admin/customers" element={<CustomersPage />} />
+          <Route path="/admin/technicians" element={<TechniciansPage />} />
           <Route path="/admin/payments" element={<PaymentsPage />} />
           <Route path="/admin/reports" element={<ReportsPage />} />
           <Route path="/admin/updates" element={<UpdatesPage />} />

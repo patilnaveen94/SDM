@@ -15,6 +15,7 @@ export const adminNavGroups: { title: string; items: AdminNavItem[] }[] = [
       { label: 'Orders', path: '/admin/orders', icon: 'orders' },
       { label: 'Calendar', path: '/admin/calendar', icon: 'calendar' },
       { label: 'Customers', path: '/admin/customers', icon: 'customers' },
+      { label: 'Technicians', path: '/admin/technicians', icon: 'squad' },
     ],
   },
   {

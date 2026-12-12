@@ -23,6 +23,7 @@ import { CommandPalette } from './CommandPalette';
 import { ErrorBoundary } from './ErrorBoundary';
 import { SyncStatusButton } from './SyncStatusButton';
 import { FeedbackHost } from './ui/feedback';
+import { addDays } from './ui/kit';
 import './admin.css';
 import './enterprise.css';
 
@@ -36,6 +37,16 @@ function getAlerts() {
     { label: 'Overdue returns', hint: 'Call the customer or receive the gear', icon: 'calendar', tone: 'danger', count: getOverdueOrders().length, ...orders('overdue') },
     { label: 'Deliveries today', hint: 'Keep the gear ready to hand over', icon: 'tasks', tone: 'primary', count: getPendingDeliveryOrders().filter(order => order.startDate === today).length, ...orders('starting_today') },
     { label: 'Payments to collect', hint: 'Orders with a balance to follow up', icon: 'payments', tone: 'violet', count: getPendingPaymentOrders().length, ...orders('payments') },
+    {
+      label: 'Events this week needing crew',
+      hint: 'Assign people or chase their confirmation',
+      icon: 'squad',
+      tone: 'warning',
+      count: getOrders().filter(order => order.type === 'event_booking' && order.status !== 'settled'
+        && order.startDate >= today && order.startDate <= addDays(today, 7)
+        && (!order.squad?.some(member => member.status !== 'declined') || order.squad.some(member => member.status === 'assigned' || member.status === 'notified'))).length,
+      ...orders('all'),
+    },
     {
       label: 'Open online enquiries',
       hint: 'Convert to an order or send a quote',

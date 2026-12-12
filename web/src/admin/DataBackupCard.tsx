@@ -15,6 +15,7 @@ const COLLECTIONS: Array<[string, string]> = [
   ['sdm_partners', 'Partners'],
   ['sdm_media_config', 'Website media'],
   ['sdm_billing_profile', 'Billing details'],
+  ['sdm_technicians', 'Technicians'],
 ];
 
 export const DataBackupCard: React.FC = () => {

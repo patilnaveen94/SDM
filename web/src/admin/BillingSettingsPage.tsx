@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getBillingProfile, saveBillingProfile } from '../store/billingProfileStore';
+import { GSTIN_PATTERN } from './invoiceData';
 import { uploadPublicMediaImage } from '../store/mediaUpload';
 import { AdminPageHeading } from './AdminPageHeading';
 import { DataBackupCard } from './DataBackupCard';
@@ -15,7 +16,17 @@ export const BillingSettingsPage: React.FC = () => {
   const handleSave = (event: React.FormEvent) => {
     event.preventDefault();
     try {
-      const updated = { ...profile, gstin: profile.gstin.trim().toUpperCase() };
+      const updated = {
+        ...profile,
+        gstin: profile.gstin.trim().toUpperCase(),
+        pan: profile.pan.trim().toUpperCase(),
+        ifsc: profile.ifsc.trim().toUpperCase(),
+        gstRate: Math.min(Math.max(Number(profile.gstRate) || 0, 0), 28),
+        paymentDueDays: Math.min(Math.max(Math.round(Number(profile.paymentDueDays) || 0), 0), 365),
+        // Keep the latest numbering; an invoice may have been issued while this page was open.
+        invoiceCounters: getBillingProfile().invoiceCounters,
+      };
+      if (updated.gstin && !GSTIN_PATTERN.test(updated.gstin)) throw new Error('GSTIN should be 15 characters, for example 29ABCDE1234F1Z5.');
       saveBillingProfile(updated);
       setProfile(updated);
       setError('');
@@ -41,7 +52,7 @@ export const BillingSettingsPage: React.FC = () => {
     }
   };
 
-  const updateField = (field: keyof typeof profile, value: string) => {
+  const updateField = (field: Exclude<keyof typeof profile, 'invoiceCounters'>, value: string) => {
     setProfile(current => ({ ...current, [field]: value }));
     setSaved('');
   };
@@ -121,8 +132,65 @@ export const BillingSettingsPage: React.FC = () => {
           <img src={profile.invoiceLogoUrl} alt="Invoice logo preview" className="mt-4 h-20 w-28 rounded-lg border border-white/10 bg-white p-2 object-contain" />
         )}
 
-        <div className="admin-note mt-6">
-          GSTIN and business details are shown on the invoice only. GST amounts are not calculated or added to order totals.
+        <h2 className="mb-1 mt-7 text-base font-bold text-white">Tax and numbering</h2>
+        <p className="mb-4 text-xs leading-5 text-gray-400">Your prices are treated as including GST: the invoice shows the tax inside each total, and amounts to collect do not change. Confirm the rate and SAC codes with your accountant.</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="text-xs text-gray-400">
+            GST rate (%)
+            <input type="number" min={0} max={28} step="0.01" value={profile.gstRate} onChange={event => updateField('gstRate', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            SAC for equipment rental
+            <input value={profile.rentalSac} onChange={event => updateField('rentalSac', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            SAC for event coverage
+            <input value={profile.eventSac} onChange={event => updateField('eventSac', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            PAN
+            <input maxLength={10} value={profile.pan} onChange={event => updateField('pan', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            Invoice prefix (up to 4 letters)
+            <input maxLength={4} value={profile.invoicePrefix} onChange={event => updateField('invoicePrefix', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            Payment due (days after invoice)
+            <input type="number" min={0} max={365} value={profile.paymentDueDays} onChange={event => updateField('paymentDueDays', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+        </div>
+
+        <h2 className="mb-4 mt-7 text-base font-bold text-white">Bank and signatory</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="text-xs text-gray-400">
+            Account name
+            <input value={profile.accountName} onChange={event => updateField('accountName', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            Account number
+            <input inputMode="numeric" value={profile.accountNumber} onChange={event => updateField('accountNumber', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            IFSC code
+            <input maxLength={11} value={profile.ifsc} onChange={event => updateField('ifsc', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            Bank and branch
+            <input value={profile.bankName} onChange={event => updateField('bankName', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            UPI ID
+            <input value={profile.upiId} onChange={event => updateField('upiId', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400">
+            Authorised signatory name
+            <input value={profile.signatoryName} onChange={event => updateField('signatoryName', event.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs text-gray-400 sm:col-span-2">
+            Invoice terms (one per line)
+            <textarea rows={6} value={profile.terms} onChange={event => updateField('terms', event.target.value)} className={`${inputCls} mt-1 resize-y`} />
+          </label>
         </div>
 
         <button type="submit" disabled={uploadingLogo} className="mt-5 rounded-xl bg-gold px-6 py-3 text-sm font-bold text-obsidian transition-colors hover:bg-gold-light disabled:cursor-wait disabled:opacity-50">

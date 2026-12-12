@@ -62,6 +62,20 @@ export interface PartialReturnEntry {
   note: string;
   lateReturnCharge?: number;
   lateHours?: number;
+  damageCharge?: number;
+  damageNote?: string;
+}
+
+/** The customer keeps some gear beyond the agreed time, for an agreed extra charge. */
+export interface OrderExtension {
+  extendedAt: string;
+  previousEndDate: string;
+  previousEndTime?: string;
+  endDate: string;
+  endTime?: string;
+  items: OrderItem[];
+  periods: number;
+  amount: number;
 }
 
 export interface OrderPayment {
@@ -87,6 +101,58 @@ export interface CustomerDocument {
   customName?: string;
 }
 
+/** A person who can be put on an event crew. Internal only; never sent to the public site. */
+export interface Technician {
+  id: string;
+  name: string;
+  phone: string;
+  whatsapp?: string;
+  email?: string;
+  city?: string;
+  expertise: string[];
+  employment: 'in_house' | 'freelance';
+  experienceYears?: number;
+  dayRate?: number;
+  /** Leave or other shoots: days this person cannot be booked. */
+  unavailable?: Array<{ from: string; to: string; reason?: string }>;
+  active: boolean;
+  notes?: string;
+  createdAt: string;
+}
+
+export type SquadStatus = 'assigned' | 'notified' | 'confirmed' | 'declined';
+
+export interface SquadMember {
+  technicianId: string;
+  name: string;
+  phone: string;
+  role: string;
+  callTime?: string;
+  /** Agreed pay per event day. */
+  dayRate?: number;
+  status: SquadStatus;
+  notifiedAt?: string;
+}
+
+/** Recipient details required on a business invoice. */
+export interface OrderBilling {
+  company?: string;
+  gstin?: string;
+  address?: string;
+  state?: string;
+  poNumber?: string;
+}
+
+export interface OrderInvoice {
+  number: string;
+  issuedAt: string;
+  total: number;
+  gstRate: number;
+  sac: string;
+  /** Numbers of earlier invoices this one replaces. */
+  supersedes?: string[];
+}
+
 export interface Order {
   id: string;
   type: 'rental' | 'event_booking';
@@ -105,6 +171,10 @@ export interface Order {
   eventDetails?: string;
   squadDetails?: string;
   equipmentDetails?: string;
+  venue?: string;
+  squad?: SquadMember[];
+  billing?: OrderBilling;
+  invoice?: OrderInvoice;
   discountAmount?: number;
   lateReturnFees?: number;
   rentalHoursPerPeriod?: 12 | 24;
@@ -123,6 +193,8 @@ export interface Order {
   returnedAt?: string;
   returnedItems?: Record<string, number>;
   partialReturns?: PartialReturnEntry[];
+  extensions?: OrderExtension[];
+  damageCharges?: number;
   missingItems?: OrderItem[];
   missingNote?: string;
   settledAt?: string;
@@ -236,6 +308,7 @@ const KEYS = {
   QUOTE_REQUESTS: 'sdm_quote_requests',
   QUOTATIONS: 'sdm_quotations',
   PARTNERS: 'sdm_partners',
+  TECHNICIANS: 'sdm_technicians',
 };
 let businessStateBatchDepth = 0;
 const pendingBusinessStateWrites = new Map<string, unknown>();
@@ -752,6 +825,114 @@ export function getLateReturnFees(order: Order): number {
   return (order.partialReturns || []).reduce((sum, entry) => sum + Math.max(0, entry.lateReturnCharge || 0), 0);
 }
 
+export function getExtensionCharges(order: Order): number {
+  return (order.extensions || []).reduce((sum, entry) => sum + Math.max(0, entry.amount || 0), 0);
+}
+
+export function getDamageCharges(order: Order): number {
+  return Math.max(0, order.damageCharges || 0);
+}
+
+/** Extra hire periods, at each item's agreed rate, from the current return time to the new one. */
+export function estimateExtension(order: Order, items: OrderItem[], endDate: string, endTime?: string): { periods: number; amount: number } {
+  const hours = (getOrderReturnDeadline({ endDate, endTime }).getTime() - getOrderReturnDeadline(order).getTime()) / 3600000;
+  if (!(hours > 0.02)) return { periods: 0, amount: 0 };
+  const periods = Math.max(1, Math.ceil(hours / (order.rentalHoursPerPeriod || 24) - 0.001));
+  return { periods, amount: calculateOrderTotal(items, periods) };
+}
+
+export interface ReturnRequest {
+  returnedItems: Array<{ gearId: string; quantity: number }>;
+  note: string;
+  recordMissingItems?: boolean;
+  lateReturnCharge?: number;
+  lateHours?: number;
+  damageCharge?: number;
+  damageNote?: string;
+  extension?: { endDate: string; endTime?: string; amount: number };
+  payment?: number;
+}
+
+/** Why the gear still out cannot be extended to this time, or an empty string when it can. */
+export function getExtensionProblem(order: Order, items: OrderItem[], endDate: string, endTime?: string): string {
+  const deadline = getOrderReturnDeadline({ endDate, endTime }).getTime();
+  if (!endDate || !Number.isFinite(deadline)) return 'Choose the new return date.';
+  if (deadline <= getOrderReturnDeadline(order).getTime()) return 'The new time must be later than the current return time.';
+  if (deadline <= Date.now()) return 'The new return time must be in the future.';
+  const check = createAvailabilityChecker(order.id);
+  const period = { startDate: order.endDate, startTime: order.endTime || '23:59', endDate, endTime };
+  for (const item of items) {
+    const { free } = check(item.gearId, period);
+    if (item.quantity > free) {
+      return `${item.gearName} is booked by another order in that time (${free} of ${item.quantity} free).`;
+    }
+  }
+  return '';
+}
+
+/**
+ * One return visit: what came back, what happens to the rest, the charges and any payment.
+ * Nothing is saved unless the whole request is valid.
+ */
+export function processReturn(orderId: string, request: ReturnRequest): Order | null {
+  return withBusinessStateBatch(() => {
+    const order = getOrders().find(candidate => candidate.id === orderId);
+    if (!order || order.deliveryStatus === 'pending' || (order.status !== 'active' && order.status !== 'partially_returned')) return null;
+
+    const returning = new Map(request.returnedItems.map(item => [item.gearId, item.quantity]));
+    const remaining = getOutstandingOrderItems(order).flatMap(item => {
+      const quantity = item.quantity - (returning.get(item.gearId) || 0);
+      return quantity > 0 ? [{ ...item, quantity }] : [];
+    });
+    const { extension } = request;
+    if (extension && (
+      request.recordMissingItems
+      || order.type !== 'rental'
+      || !remaining.length
+      || !Number.isFinite(extension.amount) || extension.amount < 0
+      || getExtensionProblem(order, remaining, extension.endDate, extension.endTime)
+    )) return null;
+
+    if (request.returnedItems.length || request.recordMissingItems) {
+      const saved = markItemsPartiallyReturned(
+        orderId, request.returnedItems, request.note, Boolean(request.recordMissingItems),
+        request.lateReturnCharge || 0, request.lateHours || 0,
+        { amount: request.damageCharge || 0, note: request.damageNote || '' },
+      );
+      if (!saved) return null;
+    } else if (!extension) {
+      return null;
+    }
+
+    if (extension) {
+      const all = getOrders();
+      const current = all.find(candidate => candidate.id === orderId)!;
+      const { periods } = estimateExtension(current, remaining, extension.endDate, extension.endTime);
+      current.extensions = [...(current.extensions || []), {
+        extendedAt: new Date().toISOString(),
+        previousEndDate: current.endDate,
+        previousEndTime: current.endTime,
+        endDate: extension.endDate,
+        endTime: extension.endTime,
+        items: remaining,
+        periods,
+        amount: extension.amount,
+      }];
+      current.endDate = extension.endDate;
+      current.endTime = extension.endTime;
+      const amountPaid = getOrderAmountPaid(current);
+      current.totalAmount += extension.amount;
+      current.amountPaid = amountPaid;
+      current.paymentStatus = amountPaid >= current.totalAmount ? 'paid' : amountPaid > 0 ? 'partial' : 'pending';
+      current.notes = [current.notes, `Extended to ${extension.endDate}${extension.endTime ? ` ${extension.endTime}` : ''}.`].filter(Boolean).join('\n');
+      setItem(KEYS.ORDERS, all);
+    }
+
+    if (request.payment && request.payment > 0) recordOrderPayment(orderId, request.payment);
+    return getOrders().find(candidate => candidate.id === orderId) || null;
+  });
+}
+
 /** Create order — future rentals are reserved until marked delivered */
 export function createOrder(order: Omit<Order, 'id' | 'createdAt' | 'status' | 'paymentStatus' | 'totalAmount' | 'days'>): Order {
   return withBusinessStateBatch(() => {
@@ -811,6 +992,7 @@ export function isOrderEditable(order: Order): boolean {
   return order.status === 'active'
     && !order.returnedAt
     && !(order.partialReturns?.length)
+    && !(order.extensions?.length)
     && !(order.missingItems?.length)
     && !Object.values(order.returnedItems || {}).some(quantity => quantity > 0);
 }
@@ -837,6 +1019,8 @@ type OrderEditInput = Pick<Order,
   | 'notes'
   | 'discountAmount'
   | 'rentalHoursPerPeriod'
+  | 'venue'
+  | 'squad'
 >;
 
 export function updateOrder(orderId: string, updates: OrderEditInput): Order | null {
@@ -914,6 +1098,19 @@ export function updateOrder(orderId: string, updates: OrderEditInput): Order | n
   });
 }
 
+function patchOrder(orderId: string, changes: Partial<Order>): Order | null {
+  const all = getOrders();
+  const index = all.findIndex(order => order.id === orderId);
+  if (index === -1) return null;
+  all[index] = { ...all[index], ...changes };
+  setItem(KEYS.ORDERS, all);
+  return all[index];
+}
+
+export const setOrderSquad = (orderId: string, squad: SquadMember[]) => patchOrder(orderId, { squad });
+export const setOrderBilling = (orderId: string, billing: OrderBilling) => patchOrder(orderId, { billing });
+export const setOrderInvoice = (orderId: string, invoice: OrderInvoice) => patchOrder(orderId, { invoice });
+
 export function deleteOrder(orderId: string): boolean {
   return withBusinessStateBatch(() => {
     const all = getOrders();
@@ -960,6 +1157,7 @@ export function markItemsPartiallyReturned(
   recordMissingItems = false,
   lateReturnCharge = 0,
   lateHours = 0,
+  damage: { amount: number; note: string } = { amount: 0, note: '' },
 ): Order | null {
   return withBusinessStateBatch(() => {
     const all = getOrders();
@@ -983,6 +1181,9 @@ export function markItemsPartiallyReturned(
       || !Number.isFinite(lateHours)
       || lateHours < 0
       || (lateReturnCharge > 0 && validItems.length === 0)
+      || !Number.isFinite(damage.amount)
+      || damage.amount < 0
+      || (damage.amount > 0 && validItems.length === 0)
     ) return null;
 
     const previousLateReturnFees = getLateReturnFees(order);
@@ -1005,12 +1206,15 @@ export function markItemsPartiallyReturned(
         items: gearItems,
         note: note.trim(),
         ...(lateReturnCharge > 0 ? { lateReturnCharge, lateHours } : {}),
+        ...(damage.amount > 0 ? { damageCharge: damage.amount } : {}),
+        ...(damage.note.trim() ? { damageNote: damage.note.trim() } : {}),
       }];
     }
-    if (lateReturnCharge > 0) {
+    if (lateReturnCharge > 0 || damage.amount > 0) {
       const amountPaid = getOrderAmountPaid(order);
-      order.lateReturnFees = previousLateReturnFees + lateReturnCharge;
-      order.totalAmount += lateReturnCharge;
+      if (lateReturnCharge > 0) order.lateReturnFees = previousLateReturnFees + lateReturnCharge;
+      if (damage.amount > 0) order.damageCharges = getDamageCharges(order) + damage.amount;
+      order.totalAmount += lateReturnCharge + damage.amount;
       order.amountPaid = amountPaid;
       order.paymentStatus = amountPaid >= order.totalAmount ? 'paid' : amountPaid > 0 ? 'partial' : 'pending';
     }
@@ -1202,6 +1406,29 @@ export function deletePartner(id: string): boolean {
 
 export async function adminLogin(email: string, password: string): Promise<{ success: boolean; message?: string }> {
   return signInAdmin(email, password);
+}
+
+export function getTechnicians(): Technician[] {
+  return getItem<Technician>(KEYS.TECHNICIANS, []).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function saveTechnician(details: Omit<Technician, 'id' | 'createdAt'>, id?: string): Technician {
+  const all = getTechnicians();
+  const index = id ? all.findIndex(technician => technician.id === id) : -1;
+  const technician: Technician = index >= 0
+    ? { ...all[index], ...details }
+    : { ...details, id: generateId(), createdAt: new Date().toISOString() };
+  if (index >= 0) all[index] = technician;
+  else all.push(technician);
+  setItem(KEYS.TECHNICIANS, all);
+  return technician;
+}
+
+/** People already on an event crew are kept (deactivate them instead) so history stays readable. */
+export function deleteTechnician(id: string): boolean {
+  if (getOrders().some(order => order.squad?.some(member => member.technicianId === id))) return false;
+  setItem(KEYS.TECHNICIANS, getTechnicians().filter(technician => technician.id !== id));
+  return true;
 }
 
 export function isAdminLoggedIn(): boolean {

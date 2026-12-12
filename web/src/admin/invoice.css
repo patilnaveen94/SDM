@@ -1,0 +1,67 @@
+/* The invoice is a paper document: black on white in every theme, on screen and in print. */
+.inv { background: #fff; color: #111827; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.inv .inv-body { position: relative; z-index: 1; padding: 2rem 2.25rem; }
+.inv h1, .inv h2, .inv p, .inv dl, .inv dd, .inv ol { margin: 0; }
+.inv h1, .inv h2, .inv strong, .inv dd, .inv dt, .inv p { color: inherit; }
+.inv .inv-accent { height: 6px; background: #14336b; }
+.inv .inv-head { display: flex; justify-content: space-between; gap: 1.5rem; padding-bottom: 1rem; border-bottom: 2px solid #14336b; }
+.inv .inv-seller { display: flex; gap: .85rem; min-width: 0; }
+.inv .inv-seller h2 { font-size: 17px; font-weight: 800; }
+.inv .inv-title { text-align: right; flex: none; }
+.inv .inv-title h1 { font-size: 24px; font-weight: 800; letter-spacing: .04em; color: #14336b; }
+.inv .inv-copy { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #4b5563; }
+.inv .inv-meta { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 0 .75rem; margin-top: .4rem; }
+.inv .inv-meta dt { color: #6b7280; }
+.inv .inv-meta dd { font-weight: 700; }
+.inv .inv-parties { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #d1d5db; margin-top: 1rem; }
+.inv .inv-parties > div { padding: .7rem .85rem; min-width: 0; overflow-wrap: anywhere; }
+.inv .inv-parties > div + div { border-left: 1px solid #d1d5db; }
+.inv .inv-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #14336b; margin-bottom: .2rem; }
+.inv .inv-table-wrap { overflow-x: auto; margin-top: 1rem; }
+.inv table { width: 100%; border-collapse: collapse; }
+.inv th { background: #14336b; color: #fff; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; padding: .45rem .5rem; text-align: left; border: 1px solid #14336b; }
+.inv td { padding: .45rem .5rem; border: 1px solid #d1d5db; vertical-align: top; color: #111827; }
+.inv .num { text-align: right; white-space: nowrap; }
+.inv small { display: block; font-size: 10px; color: #6b7280; }
+.inv .inv-sum { display: grid; grid-template-columns: 1fr minmax(15rem, 40%); gap: 1.25rem; margin-top: 1rem; align-items: start; }
+.inv .inv-sum dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem .5rem; }
+.inv .inv-sum .inv-grand { border-block: 2px solid #14336b; font-size: 15px; font-weight: 800; margin-block: .25rem; padding-block: .4rem; }
+.inv .inv-sum .inv-balance { background: #fef3c7; font-weight: 800; }
+.inv .inv-words { font-weight: 700; }
+.inv .inv-box { border: 1px solid #d1d5db; padding: .65rem .85rem; margin-top: .75rem; overflow-wrap: anywhere; }
+.inv .inv-box p:not(.inv-label) { display: flex; justify-content: space-between; gap: 1rem; }
+.inv ol { padding-left: 1.1rem; list-style: decimal; font-size: 11px; color: #374151; }
+.inv .inv-foot { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; margin-top: 1.25rem; align-items: end; }
+.inv .inv-sign { text-align: center; min-width: 13rem; }
+.inv .inv-sign-space { display: flex; justify-content: center; align-items: center; min-height: 6.5rem; }
+.inv .inv-sign .sdm-invoice-seal { width: 96px; height: 96px; flex-basis: 96px; }
+.inv .inv-signatory { display: block; border-top: 1px solid #111827; padding-top: .25rem; }
+.inv .inv-end { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #d1d5db; text-align: center; font-size: 10px; color: #6b7280; }
+
+.inv-tools { background: #fff; color: #111827; border-radius: .75rem; padding: .85rem; margin-bottom: .75rem; display: grid; gap: .65rem; font-size: 12px; }
+.inv-tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem; }
+.inv-tools label { display: grid; gap: .2rem; color: #4b5563; }
+.inv-tools input, .inv-tools select { border: 1px solid #d1d5db; border-radius: .5rem; padding: .45rem .6rem; background: #fff; color: #111827; min-width: 0; }
+.inv-tools button { border-radius: .5rem; padding: .5rem .9rem; font-weight: 700; border: 1px solid #14336b; color: #14336b; background: #fff; }
+.inv-tools button.is-primary { background: #14336b; color: #fff; }
+.inv-tools .inv-note { margin: 0; background: #fef3c7; color: #78350f; border-radius: .5rem; padding: .5rem .7rem; }
+
+@media screen and (max-width: 640px) {
+  .inv .inv-body { padding: 1rem; }
+  .inv .inv-head { flex-direction: column; }
+  .inv .inv-title { text-align: left; }
+  .inv .inv-meta { justify-content: start; }
+  .inv .inv-parties, .inv .inv-sum, .inv .inv-foot { grid-template-columns: 1fr; }
+  .inv .inv-parties > div + div { border-left: 0; border-top: 1px solid #d1d5db; }
+  .inv table { min-width: 560px; }
+}
+
+@media print {
+  .inv-tools { display: none !important; }
+  .inv { font-size: 10.5px; }
+  .inv .inv-body { padding: 0; }
+  .inv .inv-accent { display: none; }
+  .inv .inv-table-wrap { overflow: visible; }
+  .inv thead { display: table-header-group; }
+  .inv tr, .inv .inv-sum, .inv .inv-box, .inv .inv-foot { break-inside: avoid; }
+}

@@ -14,6 +14,7 @@ import { whatsAppLink } from './customerDirectory';
 import { customerDocumentLabels, getOrderDocuments } from './orderDocuments';
 import { OrderActions } from './useOrderActions';
 import { Avatar, Badge, formatDay, formatTime, money } from './ui/kit';
+import { SquadPanel } from './SquadPanel';
 
 interface OrderRowProps {
   order: Order;
@@ -143,6 +144,13 @@ export const OrderRow: React.FC<OrderRowProps> = ({ order, actions, open, index,
               )}
               {(order.squadDetails || order.equipmentDetails) && (
                 <p className="ui-muted mt-2">{[order.squadDetails && `Squad: ${order.squadDetails}`, order.equipmentDetails && `Equipment: ${order.equipmentDetails}`].filter(Boolean).join(' · ')}</p>
+              )}
+              {order.type === 'event_booking' && (
+                <>
+                  <h3 className="mt-3">Squad</h3>
+                  {order.venue && <p className="ui-muted">Venue: {order.venue}</p>}
+                  <SquadPanel order={order} />
+                </>
               )}
               {order.notes && <><h3 className="mt-3">Notes</h3><p className="whitespace-pre-line">{order.notes}</p></>}
             </section>
