@@ -15,7 +15,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { hasLegacyStateBackup, importLegacyStateBackup } from '../store/backend';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { AdminInstallButton } from './AdminInstallButton';
-import { AdminIcon } from './AdminIcon';
+import { AdminIcon, type AdminIconName } from './AdminIcon';
 import { AttentionBar } from './AttentionBar';
 import { getAttention } from './attention';
 import { adminNavGroups } from './adminNavigation';
@@ -24,30 +24,38 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { SyncStatusButton } from './SyncStatusButton';
 import { FeedbackHost } from './ui/feedback';
 import './admin.css';
+import './enterprise.css';
 
 const COLLAPSE_KEY = 'sdm-admin-nav-collapsed';
 
 function getAlerts() {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const orderAlert = (label: string, count: number, orderFilter: string) => ({ label, count, path: '/admin/orders', state: { orderFilter } as unknown });
-  return [
-    orderAlert('Overdue returns', getOverdueOrders().length, 'overdue'),
-    orderAlert('Deliveries today', getPendingDeliveryOrders().filter(order => order.startDate === today).length, 'starting_today'),
-    orderAlert('Payments to collect', getPendingPaymentOrders().length, 'payments'),
+  const orders = (orderFilter: string) => ({ path: '/admin/orders', state: { orderFilter } as unknown });
+  const alerts: { label: string; hint: string; icon: AdminIconName; tone: string; count: number; path: string; state: unknown }[] = [
+    { label: 'Overdue returns', hint: 'Call the customer or receive the gear', icon: 'calendar', tone: 'danger', count: getOverdueOrders().length, ...orders('overdue') },
+    { label: 'Deliveries today', hint: 'Keep the gear ready to hand over', icon: 'tasks', tone: 'primary', count: getPendingDeliveryOrders().filter(order => order.startDate === today).length, ...orders('starting_today') },
+    { label: 'Payments to collect', hint: 'Orders with a balance to follow up', icon: 'payments', tone: 'violet', count: getPendingPaymentOrders().length, ...orders('payments') },
     {
       label: 'Open online enquiries',
+      hint: 'Convert to an order or send a quote',
+      icon: 'testimonials',
+      tone: 'info',
       count: getQuoteRequests().filter(request => isOnlineInquiry(request) && !request.convertedOrderId && request.status !== 'closed').length,
       path: '/admin/dashboard',
       state: null,
     },
     {
       label: 'Gear with no units available',
+      hint: 'Check stock before taking bookings',
+      icon: 'inventory',
+      tone: 'warning',
       count: getGearInventoryBreakdown().filter(item => item.available === 0).length,
       path: '/admin/inventory',
       state: null,
     },
-  ].filter(alert => alert.count > 0);
+  ];
+  return alerts.filter(alert => alert.count > 0);
 }
 
 export const AdminLayout: React.FC = () => {
@@ -225,16 +233,36 @@ export const AdminLayout: React.FC = () => {
             </button>
             {alertsOpen && (
               <>
-                <div className="fixed inset-0" onClick={() => setAlertsOpen(false)} />
-                <div className="admin-popover">
-                  {alerts.length === 0 && <p className="admin-popover-item">You're all caught up.</p>}
-                  {alerts.map(alert => (
-                    <Link key={alert.label} to={alert.path} state={alert.state} onClick={() => setAlertsOpen(false)} className="admin-popover-item">
-                      <span>{alert.label}</span>
-                      <span className="admin-nav-count">{alert.count}</span>
-                    </Link>
-                  ))}
-                </div>
+                <div className="admin-notify-backdrop" onClick={() => setAlertsOpen(false)} />
+                <section className="admin-notify" aria-label="Notifications">
+                  <header>
+                    <div>
+                      <h2>Notifications</h2>
+                      <p>{alerts.length ? `${alerts.length} ${alerts.length === 1 ? 'thing needs' : 'things need'} your attention` : 'Nothing waiting'}</p>
+                    </div>
+                    <button type="button" className="admin-icon-button" onClick={() => setAlertsOpen(false)} aria-label="Close notifications">✕</button>
+                  </header>
+                  {alerts.length === 0 && (
+                    <div className="admin-notify-empty">
+                      <span aria-hidden="true">✓</span>
+                      <p>You're all caught up.</p>
+                    </div>
+                  )}
+                  <ul>
+                    {alerts.map(alert => (
+                      <li key={alert.label}>
+                        <Link to={alert.path} state={alert.state} onClick={() => setAlertsOpen(false)} className="admin-notify-item" data-tone={alert.tone}>
+                          <span className="admin-notify-icon"><AdminIcon name={alert.icon} className="h-[18px] w-[18px]" /></span>
+                          <span className="admin-notify-text">
+                            <strong>{alert.label}</strong>
+                            <small>{alert.hint}</small>
+                          </span>
+                          <span className="admin-notify-count">{alert.count}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               </>
             )}
           </div>
